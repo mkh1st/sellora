@@ -11,7 +11,7 @@
      --block=<id> --reason=".."   mark blocked (then add a change_requests entry)
      --unblock=<id>               back to todo
      --show=<id>                  print one step readably (goal, actions, pitfalls, verify, acceptance)
-     --flag-review=<id> --reason=".."  ask the reviewer (Claude) to look at a finished step
+     --flag-review=<id> --reason=".."  ask a reviewer to look at a finished step
      --reviews                    list steps waiting for review, with what to check
      --review-pass=<id> --notes=".."   reviewer: reviewed, nothing to change
      --review-fixed=<id> --notes=".."  reviewer: reviewed, corrected
@@ -391,13 +391,13 @@ if (args.start || args.complete || args.block || args.unblock || args.show || ar
     console.log(`${t.id} — ${t.title}   [${t.status}]`);
     console.log(`risk: ${t.risk}   review after: ${t.review}${t.review_state ? ` (${t.review_state})` : ''}   depends on: ${(t.depends_on || []).join(', ') || '—'}`);
     console.log(`\nGOAL\n  ${t.goal}`);
-    list('READ FIRST (refs + .ai/lessons.md + §24.17)', [...(t.refs || []), '.ai/lessons.md']);
+    list('READ FIRST (refs, .ai/lessons.md and plan §10)', [...(t.refs || []), '.ai/lessons.md']);
     list('ACTIONS (in order)', t.actions);
     list('FILES', t.files);
     list('PITFALLS — mistakes already made or likely here', t.pitfalls);
     list('ACCEPTANCE (run each literally)', t.acceptance);
-    list('SECURITY (plus §24.17)', t.security);
-    list('VERIFY (in addition to pint, phpstan, full test suite)', t.verify);
+    list('SECURITY (plus plan §10)', t.security);
+    list('VERIFY (plus plan §11)', t.verify);
     if (t.review !== 'none') list('THE REVIEWER WILL CHECK (so make these easy to see in your notes)', t.review_focus);
     process.exit(0);
   }
@@ -483,10 +483,7 @@ if (args.start || args.complete || args.block || args.unblock || args.show || ar
     selectNext(ledger);
     const left = ledger.todo.filter(t => !t.done).length;
     const reviewNote = item.review_state === 'pending'
-      ? `\n🔎 Review ${item.review === 'required' ? 'REQUIRED' : 'requested'} for ${item.id}: tell the user to have it reviewed (node .ai/trigger-ledger-update.cjs --reviews).`
-        + `\n🛑 CLAUDE CHECK-POINT (see .ai/claude-checkpoints.md). STOP here, do not start the next step.`
-        + `\n   If you are not Claude (Gemini, GPT, Codex, …) your last message to the user must end with exactly:`
-        + `\n   STEP FINISHED — check now with Claude once, then go for the next step.`
+      ? `\n🔎 Review ${item.review === 'required' ? 'required' : 'recommended'} for ${item.id} (node .ai/trigger-ledger-update.cjs --reviews; checkpoints in plan §12).`
       : '';
     saveOrDie(ledger, `✅ ${item.id} done — ${ledger.todo.length - left} done, ${left} remaining.${reviewNote}`);
   }

@@ -117,8 +117,8 @@ await db.batch(stmts)   // one transaction: all or nothing
 - Print: `/print/:invoiceId` route with print CSS per `receipt_size`; call `window.print()` after render.
 
 ## 8. Tests
-- Worker tests: `tests/worker/*.test.ts` with `SELF.fetch('http://demo.localhost/api/...')` from `cloudflare:test`; migrations applied
-  in `tests/setup.ts` via `applyD1Migrations(env.DB, env.TEST_MIGRATIONS)`; a helper `loginAs(role, tenant)` returns a cookie.
+- Worker tests: `tests/worker/*.test.ts` with `exports.default.fetch('http://demo.localhost/api/...')` from `cloudflare:workers`.
+  Starting in P0-S02, apply migrations in `tests/setup.ts` via `applyD1Migrations(env.DB, env.TEST_MIGRATIONS)`.
 - Every money/stock feature: happy path, refused path (DB unchanged — compare row counts/sums), cross-tenant 404, permission 403, replay (same `client_ref`).
 - Regression tests must fail before the fix. Mutation-check security tests (break the guard → red → restore).
 - E2E journey: `tests/e2e/journey.spec.ts`, asserts persisted totals via API after UI actions; viewport 375×812 and 1280×800.

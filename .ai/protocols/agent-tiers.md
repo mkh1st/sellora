@@ -1,6 +1,6 @@
 # Agent tiers — building with a cheaper agent and reviewing with a stronger one
 
-The owner may let any agent (Gemini Flash, GPT, Claude Haiku …) build steps and have a stronger model (Claude Sonnet/Opus) review the steps that matter. This file is the contract for both sides. It does not change any rule: `.ai/spec/` is still law, and `AGENTS.md` applies to everyone.
+The owner may assign separate agents to build and review a step. Follow `AGENTS.md` and the design in `.ai/plan.md`.
 
 ## For the building agent (any tier)
 
@@ -13,18 +13,18 @@ The owner may let any agent (Gemini Flash, GPT, Claude Haiku …) build steps an
 - Copy, do not invent: names from `.ai/plan.md`, skeletons from `.ai/SKILL.md`, patterns from the closest existing route/page/test in `src/` and `tests/`.
 - Never weaken a test, rule, gate or permission to get green. Never skip a failing test. No `@ts-ignore` / `any` to silence a type error in money, auth or tenant code.
 - Security-relevant tests must be *mutation-checked*: break the code on purpose, see the test fail, restore. Put "mutation-checked: …" in the notes.
-- Do not run two test suites at the same time (they share SQLite tenant files).
-- If the step text and `.ai/spec/` disagree, the spec wins; say so in the notes and flag the step.
+- Follow the parallel-test exclusions in `AGENTS.md`.
+- If the step text and `.ai/plan.md` disagree, follow the plan, explain the discrepancy in the notes and flag the step.
 
 **Finishing**
 ```bash
-node .ai/trigger-ledger-update.cjs --complete=<id> --notes="what you did; deviations; tests run (names + results); security gate §24.17 result (10 items); what you could NOT verify" [--flag="what you were unsure about"]
+node .ai/trigger-ledger-update.cjs --complete=<id> --notes="Changes, deviations, tests and results, plan §10 gate results and remaining verification" [--flag="what you were unsure about"]
 ```
 - For `sensitive` and `critical` steps the script refuses notes shorter than 120 characters or without the words *tests* and *gate*.
 - `review: recommended|required` steps become `review_state: pending` automatically.
-- Those steps are Claude check-points (list: `.ai/claude-checkpoints.md`). After `--complete` prints the CLAUDE CHECK-POINT banner, **stop** and end your last message with exactly `STEP FINISHED — check now with Claude once, then go for the next step.` Never start the next step yourself; the owner then has Claude run the review.
+- Review checkpoints are listed in plan §12. Use `--reviews` to see pending steps.
 - **When in doubt, flag.** `--flag="…"` on `--complete` (or `--flag-review=<id> --reason="…"` later) puts ANY step, even a routine one, in the reviewer's queue. A flagged step costs minutes; a wrong step nobody knows about costs days.
-- Always flag when: a check could not run (no Docker, emulator, Windows machine, MySQL), you changed something outside the step's files, a spec rule seemed wrong or ambiguous, a test needed a workaround, or you are not sure a security rule holds.
+- Flag checks blocked by the environment, deviations from the step, ambiguous project rules, test workarounds and uncertain security checks.
 
 **Stop and block (`--block=<id> --reason=…`) when** the step needs a business or security decision, depends on something that does not exist, or contradicts a BR rule.
 
@@ -37,7 +37,7 @@ node .ai/trigger-ledger-update.cjs --show=<id>         # pitfalls + review_focus
 ```
 Per pending step:
 1. Read the diff of the step's commit(s) against `review_focus` and `pitfalls` — and `lessons.md`.
-2. Run the fast gate of `AGENTS.md` → "Testing per step" for the step (its own tests, Architecture, Security when it has routes, `lint`, `client` when it changed `clients/`, the step's `verify` list); check the step's CI run on `master` before you push your fixes. The full suite and the MySQL group run in CI after your push, not locally.
+2. Run the step's checks from `AGENTS.md`, plan §§10–11 and the ledger. At checkpoints, run the parallel suite (T3) and serial suite (T5).
 3. **Mutation-check the security/permission/money tests yourself** (break the guard, expect red, restore). A test that cannot fail is the commonest defect of cheaper agents.
 4. Read the notes for the *unverified* items and verify them if the environment allows.
 5. Fix what is wrong in a new commit `[<id>] review: <what>` (do not rewrite history), then close:

@@ -10,7 +10,7 @@ One SPA dashboard for web and the Android app (TWA). Very simple, very fast, ver
 ## Stack
 One Cloudflare Worker: **Hono** API + **Vite**-built **Preact** SPA (Workers Static Assets, SPA mode) · **D1** (one DB,
 `tenant_id` on every tenant table) · Tailwind v4 · `@preact/signals` · `preact-iso` · `valibot` (shared schemas) ·
-`motion` vanilla `animate()` · Vitest + `@cloudflare/vitest-pool-workers` · Playwright · Bubblewrap TWA.
+`motion` vanilla `animate()` · Vitest + `@cloudflare/vitest-plugin` · Playwright · Bubblewrap TWA.
 
 ## Files that matter
 | File | Purpose |
@@ -31,9 +31,6 @@ One Cloudflare Worker: **Hono** API + **Vite**-built **Preact** SPA (Workers Sta
 5. `--complete=<id> --notes="what; deviations; tests (names + counts); gate 1–10; NOT verified"`; commit `[<id>] <title>`.
 6. Report: changed files with reason, exact test counts, what was not checked, an **Improvement review**
    (good / could be better ranked by impact+effort / improved now / added to ledger), and a short paste-ready prompt for the next chat.
-
-Note: the script's `--show` mentions "§24.17", "pint, phpstan" — those are from its origin project. Here they mean
-**plan §10 security gate** and **`npm run check`** (tsc + vitest).
 
 ## Hard rules
 - Every tenant query uses `c.var.tenantId` — never a tenant id from the client. Super-admin routes only on the admin host.
@@ -59,4 +56,4 @@ Read the applicable `change_requests` in the ledger before the affected step. Re
 Q2/Q3, refund/advance handling, subscription terms and pharmacy/printing scope remain owner decisions. These findings are recorded against existing steps and the review itself does not complete a roadmap step.
 
 ## Status
-Planning done 2026-12-01 (no code yet). Next: P0-S01 scaffold. See ledger `current_task`.
+See ledger `current_task` for the next foundation step.

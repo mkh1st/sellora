@@ -1,0 +1,42 @@
+{
+  "name": "shop-pos-inventory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.22.0"
+  },
+  "scripts": {
+    "dev": "vite --strictPort",
+    "build": "vite build",
+    "check": "tsc --noEmit && vitest run",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:seed": "wrangler d1 execute DB --local --file scripts/seed.sql",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@hono/valibot-validator": "0.6.2",
+    "@preact/signals": "2.11.4",
+    "hono": "4.13.23",
+    "lucide-preact": "1.84.0",
+    "motion": "14.14.0",
+    "preact": "11.2.0",
+    "preact-iso": "2.12.2",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.70.2",
+    "@cloudflare/vitest-plugin": "1.10.1",
+    "@cloudflare/workers-types": "5.20261129.1",
+    "@playwright/test": "1.65.1",
+    "@preact/preset-vite": "2.10.6",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "22.20.7",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "8.4.0",
+    "vitest": "4.1.12",
+    "wrangler": "4.169.1"
+  }
+}

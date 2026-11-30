@@ -3,23 +3,15 @@
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
   "current_phase": "P0",
   "current_task": {
-    "id": "P0-S01",
-    "title": "Scaffold Vite + Preact + Hono worker + D1 + tests",
-    "details": "One repo where `npm run dev` serves the Preact SPA and the Hono API from one Worker on workerd with a local D1, and tests run on real workerd.",
-    "next_action": "Do step P0-S01 — start with: git init; .gitignore (node_modules, .wrangler, dist, .dev.vars); first commit of .ai/ and AGENTS.md",
+    "id": "P0-S02",
+    "title": "D1 schema migration 0001 + dev seed",
+    "details": "All core tables, checks and indexes exist in migrations/0001_init.sql exactly as plan §6 (with any agreed refinement), plus a dev-only seed.",
+    "next_action": "Do step P0-S02 — start with: Write migrations/0001_init.sql from plan §6; PRAGMA foreign_keys is on in D1 by default — keep FK order valid",
     "files": [
-      "package.json",
-      "wrangler.jsonc",
-      "vite.config.ts",
-      "vitest.config.ts",
-      "tsconfig.json",
-      "src/worker/index.ts",
-      "src/worker/env.ts",
-      "src/client/main.tsx",
-      "src/client/styles.css",
-      "index.html",
-      "tests/worker/health.test.ts",
-      ".gitignore"
+      "migrations/0001_init.sql",
+      "scripts/seed.sql",
+      "scripts/hash.mjs",
+      "tests/worker/schema.test.ts"
     ],
     "notes": []
   },
@@ -233,9 +225,9 @@
       "id": "P0-S01",
       "phase": "P0",
       "title": "Scaffold Vite + Preact + Hono worker + D1 + tests",
-      "done": false,
-      "next": true,
-      "status": "in_progress",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [],
       "refs": [
         "plan §2",
@@ -245,11 +237,11 @@
       "goal": "One repo where `npm run dev` serves the Preact SPA and the Hono API from one Worker on workerd with a local D1, and tests run on real workerd.",
       "actions": [
         "git init; .gitignore (node_modules, .wrangler, dist, .dev.vars); first commit of .ai/ and AGENTS.md",
-        "npm init; install: hono, @hono/valibot-validator, valibot, preact, preact-iso, @preact/signals, lucide-preact, motion; dev: vite, @preact/preset-vite, @cloudflare/vite-plugin, wrangler, tailwindcss, @tailwindcss/vite, typescript, vitest, @cloudflare/vitest-pool-workers, @cloudflare/workers-types, @playwright/test. Pin exact versions.",
+        "Install the planned runtime and development packages with exact versions, use @cloudflare/vitest-plugin, pin Node and commit the lockfile.",
         "wrangler.jsonc: name, main src/worker/index.ts, compatibility_date (recent), D1 binding DB (local id placeholder), assets {directory: dist/client, not_found_handling: single-page-application, run_worker_first: [\"/api/*\"]}, vars ROOT_DOMAIN=localhost",
         "vite.config.ts with preact(), tailwindcss(), cloudflare(); src/client/main.tsx renders a placeholder; src/worker/index.ts Hono app with GET /api/health → {ok:true}",
         "package.json scripts: dev, build, check, db:migrate, db:seed, test, e2e",
-        "vitest.config.ts with defineWorkersConfig + D1 migrations (TEST_MIGRATIONS); tests/worker/health.test.ts",
+        "Configure Vitest with cloudflareTest(); prove health, local D1 and per-file isolation. Add isolated Playwright runs and CI. Wire migrations in P0-S02.",
         "Record installed versions and first build gzip sizes in the step notes"
       ],
       "files": [
@@ -285,17 +277,19 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
+      "completed_at": "2026-11-30T23:41:28Z",
       "notes": [
-        "2026-11-30T23:26:30Z — started"
-      ]
+        "2026-11-30T23:26:30Z — started",
+        "2026-11-30T23:41:28Z — P0-S01: Vite serves Preact SPA and Hono health/JSON 404 on workerd with local-only D1. Node 22.22.0. Pins: Hono 4.13.23, Preact 11.2.0, Vite 8.4.0, Cloudflare Vite 1.70.2, Wrangler 4.169.1, Vitest 4.1.12, Workers Vitest 1.10.1, TypeScript 5.9.3, Tailwind 4.3.5, Playwright 1.65.1; all remaining pins in package.json and lockfile. New dependencies are planned scaffold layers plus Node types for tool configs. T1 health 3 pass after expected RED (missing health and JSON 404); T2/T3/T5 5 each including local D1 read/write and per-file isolation; npm run check passes. T4: 4 Chromium cases (375x812 and 1280x800; localhost and demo.localhost), initial blank SPA RED; dedicated ephemeral E2E state on 5174. Default Vite 5173 and built preview health/SPA verified at both hosts, plus CSP, Referrer-Policy and nosniff on built HTML. Client gzip JS 5.03 kB, CSS 2.43 kB. Gate 1 exempt (no tenant routes); 2 public health only; 3–8 exempt (no business writes, money or credentials); 9–10 verified scoped responses, headers and output. Windows sandbox needed local loopback access for workerd. Lockfile validated with npm ci dry run; GitHub Actions workflow added, hosted CI not yet run. Migration and seed commands wired for P0-S02. CR-001 scaffold portion done; UI portability portion remains at P0-S06."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P0-S02",
       "phase": "P0",
       "title": "D1 schema migration 0001 + dev seed",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P0-S01"
@@ -1716,6 +1710,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-11-30T23:26:30Z",
-  "last_full_progress_save": "2026-11-30T18:29:17Z"
+  "last_saved": "2026-11-30T23:41:28Z",
+  "last_full_progress_save": "2026-11-30T23:41:28Z"
 }

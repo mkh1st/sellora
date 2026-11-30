@@ -30,7 +30,7 @@ tax engine, accounting ledger, e-commerce, HR, SMS. Backlog ideas live at the en
 | Motion | `motion` (same engine as framer-motion v12) — vanilla `animate()` only, plus CSS transitions / View Transitions | keeps the bundle tiny; see decision D-004 |
 | Icons | `lucide-preact` (tree-shaken, named imports only) | small, consistent |
 | Validation | `valibot` schemas in `src/shared`, used by client and server | ~1 KB per schema, shared rules |
-| Tests | Vitest + `@cloudflare/vitest-pool-workers` (real workerd + local D1), Playwright for the journey | real engine, no mocks of D1 |
+| Tests | Vitest + `@cloudflare/vitest-plugin` (real workerd + local D1), Playwright for the journey | real engine, no mocks of D1 |
 | Mobile | PWA → **TWA** with Bubblewrap | one codebase, Play Store presence |
 
 **Performance budgets (hard, checked in P9):** first-load JS ≤ 60 KB gzip, CSS ≤ 15 KB gzip, LCP < 1.5 s on a cheap
@@ -70,7 +70,7 @@ inventory/
 │     ├─ i18n/en.ts, bn.ts
 │     └─ styles.css          # Tailwind v4 @theme tokens (light + dark)
 ├─ public/                   # manifest.webmanifest, icons, sw.js, .well-known/assetlinks.json
-├─ tests/                    # worker/*.test.ts (vitest-pool-workers), e2e/*.spec.ts (Playwright)
+├─ tests/                    # worker/*.test.ts (Workers Vitest), e2e/*.spec.ts (Playwright)
 └─ twa/                      # Bubblewrap project (P9)
 ```
 
@@ -451,7 +451,7 @@ Read `C:\Users\Laptop Point\.claude\design-references.md` before UI work; design
 
 The journey test (T4) grows with each phase: super admin creates shop → shop admin logs in → catalog → product →
 purchase → sale with due → due collection → expense → void → reports totals equal hand-calculated values.
-Tests never touch a remote D1: use `--local` / vitest-pool-workers only.
+Tests use local D1 only. Playwright starts a dedicated Vite server with persistence disabled.
 
 ---
 

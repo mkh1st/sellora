@@ -5,7 +5,7 @@ Works for any agent. Assumes you already read `.ai/context.md`. Project law: `.a
 ## 1. Prepare
 1. `node .ai/trigger-ledger-update.cjs --status` — confirm the step id and that it is `next`.
 2. `node .ai/trigger-ledger-update.cjs --show=<id>` — read goal, actions, files, pitfalls, acceptance, security, verify,
-   review_focus. ("§24.17" in the script output = plan §10 security gate here.)
+   review_focus.
 3. Open every `refs` section in `plan.md`, plus plan §10 and the matching SKILL.md sections. UI step → `.ai/design.md`
    and `C:\Users\Laptop Point\.claude\design-references.md`.
 4. Look at the closest existing route/page/test and match it.

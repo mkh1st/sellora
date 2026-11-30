@@ -47,7 +47,7 @@ Triggers: "save progress", "save ledger", "save memory", "update progress", "log
 ```bash
 node .ai/trigger-ledger-update.cjs --append-progress \
   --notes="What was built, decisions made, gotchas" \
-  --files="path1.php,path2.ts"
+  --files="src/worker/index.ts,tests/worker/health.test.ts"
 ```
 Appends a timestamped block and syncs `ledger.json`. Never edit `progress.md` by hand unless the user explicitly orders it.
 

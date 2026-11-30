@@ -19,3 +19,4 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 |---|---|---|
 | 2026-12-01 | Bottom nav: Home · Sell (raised centre) · Products · Reports · More; one sliding pill indicator | design-references "Navigation Tabs V10" |
 | 2026-12-01 | Motion via `motion` vanilla `animate()` + CSS, not React framer-motion components (bundle budget) | plan D-004 |
+| 2026-12-01 | P0-S01 uses a single responsive heading and Tailwind defaults to verify SPA rendering | scaffold browser journey |

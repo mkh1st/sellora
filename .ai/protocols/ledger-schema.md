@@ -32,12 +32,12 @@ The ledger is the single source of truth for **what is next**. It is plain JSON 
 | `next` | boolean | exactly **one** not-done item has `true` (script-maintained) |
 | `status` | string | `todo` / `in_progress` / `blocked` / `done` — must agree with `done` |
 | `depends_on` | string[] | ids that must be `done` first; always earlier in the list |
-| `refs` | string[] | spec sections to read, e.g. `"§24.2 → .ai/spec/07-security.md"` |
+| `refs` | string[] | project docs to read, e.g. `"plan §10 security gate"` |
 | `goal` | string | why the step exists / what is true afterwards |
 | `actions` | string[] | ordered instructions |
 | `files` | string[] | files to create/modify (globs allowed) |
 | `acceptance` | string[] | checks that must pass |
-| `security` | string[] | step-specific security checks (in addition to §24.17) |
+| `security` | string[] | step-specific security checks (in addition to plan §10) |
 | `risk` | string | `routine` / `sensitive` / `critical` — how much damage a mistake does (money, state, auth, isolation, files, sync, licence = critical) |
 | `review` | string | `none` / `recommended` / `required` — critical ⇒ `required`, sensitive ⇒ `recommended` or `required` (for steps not yet done) |
 | `pitfalls` | string[] | mistakes already made or likely in this step; mandatory for sensitive/critical steps |
