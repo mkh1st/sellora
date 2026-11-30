@@ -1,0 +1,1721 @@
+{
+  "project": "Shop POS & Inventory SaaS",
+  "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
+  "current_phase": "P0",
+  "current_task": {
+    "id": "P0-S01",
+    "title": "Scaffold Vite + Preact + Hono worker + D1 + tests",
+    "details": "One repo where `npm run dev` serves the Preact SPA and the Hono API from one Worker on workerd with a local D1, and tests run on real workerd.",
+    "next_action": "Do step P0-S01 — start with: git init; .gitignore (node_modules, .wrangler, dist, .dev.vars); first commit of .ai/ and AGENTS.md",
+    "files": [
+      "package.json",
+      "wrangler.jsonc",
+      "vite.config.ts",
+      "vitest.config.ts",
+      "tsconfig.json",
+      "src/worker/index.ts",
+      "src/worker/env.ts",
+      "src/client/main.tsx",
+      "src/client/styles.css",
+      "index.html",
+      "tests/worker/health.test.ts",
+      ".gitignore"
+    ],
+    "notes": []
+  },
+  "meta": {
+    "version": "2.1",
+    "created": "2026-11-30T18:28:41Z",
+    "paths": {
+      "plan": ".ai/plan.md",
+      "skill": ".ai/SKILL.md",
+      "design": ".ai/design.md",
+      "context": ".ai/context.md"
+    },
+    "review_policy": {
+      "max_pending_required": 3
+    },
+    "change_summary": "Bootstrap 2026-12-01: plan, schema, roadmap (P0–P9, 30 steps)."
+  },
+  "agent_protocol": [
+    "Read .ai/context.md + ledger.json; --status; --show=<id>; read refs in plan.md and SKILL.md",
+    "--start=<id>; think first for money/stock/auth/tenant steps",
+    "Build smallest correct thing; tests first for money/stock rules",
+    "Verify T1+T2+T4 and security gate plan §10; 375px + desktop; emulator for mobile steps",
+    "--complete=<id> --notes=...; commit [<id>] <title>; report with Improvement review + next-chat prompt"
+  ],
+  "status_values": [
+    "todo",
+    "in_progress",
+    "blocked",
+    "done"
+  ],
+  "platform_facts": {
+    "d1_transactions": "D1 has no interactive BEGIN/COMMIT; DB.batch() runs statements as one transaction",
+    "pbkdf2_limit": "Workers WebCrypto PBKDF2 allows at most 100000 iterations",
+    "wildcard_routing": "Wildcard subdomains need a Worker route (*.root/*) with a proxied wildcard DNS record; custom domains do not support wildcards",
+    "local_subdomains": "Browsers resolve *.localhost to 127.0.0.1 — demo.localhost:5173 works without hosts-file edits",
+    "sqlite_unique_null": "NULLs are distinct in SQLite unique indexes — use IFNULL expression indexes",
+    "twa_origins": "A TWA verifies a fixed list of origins at build time — tenants cannot each get a verified origin"
+  },
+  "global_definition_of_done": [
+    "acceptance items pass literally",
+    "security gate plan §10 (10 checks)",
+    "T1 + T2 + T4 green; regression tests failed before the fix",
+    "UI checked at 375 px and desktop; mobile steps on the Android emulator",
+    "bundle within budget",
+    "ledger --complete with honest notes; one commit per step",
+    "report includes Improvement review and next-chat prompt"
+  ],
+  "phases": {
+    "P0": "Foundation",
+    "P1": "Super admin",
+    "P2": "Shop setup",
+    "P3": "Catalog & products",
+    "P4": "Parties & dues",
+    "P5": "Purchase & stock",
+    "P6": "POS & sales",
+    "P7": "Expenses",
+    "P8": "Dashboard & reports",
+    "P9": "Mobile & launch"
+  },
+  "decisions": [
+    {
+      "id": "D-001",
+      "date": "2026-12-01",
+      "title": "One Worker serves API + SPA (Workers Static Assets, SPA mode); one D1 with tenant_id on every tenant table",
+      "why": "user stack choice; one deploy; cheapest and fastest at this scale"
+    },
+    {
+      "id": "D-002",
+      "date": "2026-12-01",
+      "title": "app.<root> is the single TWA origin; tenant comes from the session there, from the subdomain elsewhere",
+      "why": "TWA cannot verify run-time tenant subdomains"
+    },
+    {
+      "id": "D-003",
+      "date": "2026-12-01",
+      "title": "Money in integer paisa, quantity in integer thousandths (q3), biz_date in tenant timezone",
+      "why": "exact totals; grocery/pipe need decimal qty; fast date grouping"
+    },
+    {
+      "id": "D-004",
+      "date": "2026-12-01",
+      "title": "Preact + signals + Tailwind v4; motion via `motion` vanilla animate() + CSS, not React framer-motion components",
+      "why": "super-light mobile budget (≤ 60 KB JS); same motion engine as framer-motion v12"
+    },
+    {
+      "id": "D-005",
+      "date": "2026-12-01",
+      "title": "stock_movements replaces stock_adjustments: every stock change is a row; stock = sum(movements)",
+      "why": "traceability, stock history, loss report, simpler adjustments"
+    },
+    {
+      "id": "D-006",
+      "date": "2026-12-01",
+      "title": "Opaque session tokens hashed in D1 (not JWT)",
+      "why": "instant revocation on deactivate/password change/suspend; one join query per request"
+    },
+    {
+      "id": "D-007",
+      "date": "2026-12-01",
+      "title": "Voids with reason + audit instead of deleting sales, purchases or payments",
+      "why": "forgiveness with traceability (product standard)"
+    },
+    {
+      "id": "D-008",
+      "date": "2026-12-01",
+      "title": "Logo as small WebP data URL in tenants.logo (≤ 40 KB); R2 later",
+      "why": "no extra service for one small image per shop"
+    }
+  ],
+  "change_requests": [
+    {
+      "id": "CR-001",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Use the supported Workers test setup and make the roadmap portable",
+      "detail": "P0-S01: the draft mixes defineWorkersConfig with an unpinned Vitest generation. Follow the current Cloudflare integration (defineConfig with cloudflareTest from @cloudflare/vitest-plugin), pin compatible Node/package versions and commit the lockfile. Prove the T1/T2/T4 entry points with health, host navigation and local D1 isolation; use isolated E2E state and CI. Existing Laravel/MySQL/.ai/spec and missing .ai/claude-checkpoints.md references are inherited tooling text. Use AGENTS.md, plan §§10–11 and ledger review state; normalize stale references in the relevant step. P0-S06: capture essential UI direction in repo docs so a Claude home-directory file is optional. Cloudflare migration: https://developers.cloudflare.com/workers/testing/vitest-integration/migration-guides/migrate-to-vitest-plugin/",
+      "raised_by_step": "P0-S01"
+    },
+    {
+      "id": "CR-002",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Make rejected business actions roll back before D1 commits",
+      "detail": "Critical before P0-S02/P4–P7. plan §§5–6 and SKILL §5 permit post-batch changes checks and a split void. In an in-memory SQLite run against the draft schema, the second sale of the last item changed zero stock rows yet committed its invoice and movement. A zero-row update is successful SQL. Require transaction-time guards that abort the entire batch on a lost precondition, or a single atomic SQL operation with no dependent writes on rejection. Do not key void ownership by a timestamp. Recheck mutable stock, cost, authorization/tenant state and balances where relevant at commit; aggregate duplicate variant quantities. Cover simultaneous sales, due payments, voids, last-admin changes and injected mid-action failures; assert business rows, counters, stock and audit remain consistent. D1 semantics: https://developers.cloudflare.com/d1/worker-api/d1-database/",
+      "raised_by_step": "P0-S02"
+    },
+    {
+      "id": "CR-003",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Enforce tenant relationships and data invariants in the first migration",
+      "detail": "Critical before P0-S02. Single-column FKs in plan §6 allow a tenant-1 variant to reference a tenant-2 product with foreign keys enabled; existing invoice equality checks also accept all-negative totals. Require same-tenant composite FKs and matching parent uniqueness for tenant-owned relationships, with explicit global actor exceptions. Enforce type rules for catalog refs/attribute parents and customer vs supplier refs, session/user tenant consistency, and required, signed or nonnegative values per domain. Define variant identity/default uniqueness and supported deactivation behavior. Preserve server-side scoping, explicit response fields and real two-tenant route tests for joins, lists, detail, receipts, exports and writes; SQL grep is supplemental. Add schema-level negative tests and verify FK integrity.",
+      "raised_by_step": "P0-S02"
+    },
+    {
+      "id": "CR-004",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Specify exact quantity, valuation and historical unit rules",
+      "detail": "Critical before schema/cost implementation (P0-S02, P3-S02, P5-S01, P6-S01, P8-S02). Set safe integer and arithmetic bounds, exact decimal input parsing and a rounding/remainder rule. An integer unit cost for a box priced at 100 paisa yielding 3 pieces cannot allocate the full 100 paisa. Preserve original purchase unit, quantity, price and conversion on each line and current base quantity separately. Prevent reinterpreting historical movements via a base-unit edit. Define opening/adjustment valuation, whether purchase discounts affect cost, zero/negative-stock transitions and what a later purchase void does to already consumed stock and historical COGS. Distinguish last supplier price from valuation and unknown custom-item cost from zero. Document Q2/Q3 owner decisions or explicitly bounded behavior before claiming exact profit. Golden tests must reconcile stock value, cost and rounding across these cases.",
+      "raised_by_step": "P0-S02"
+    },
+    {
+      "id": "CR-005",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Close payment, void and mobile retry flows without duplicate money writes",
+      "detail": "Critical before P4-S01 through P7-S01 and P1-S02. The draft due/expense tables have no persistent reversal model; an aggregate party balance cannot tell whether a particular invoice was settled. Define traceable opening entries, payment/expense corrections, party balance reconciliation and explicit sale/purchase void eligibility including already-paid or later-settled invoices. Owner decides cash/digital refunds and advances; use a conservative refusal for undefined cases instead of silently making refund entries. Keep payment/refund facts separate from audit and show voided receipts clearly. For non-repeatable writes (checkout, due payment, renewal, adjustment, expense and quick-add where applicable), bind operation key to tenant, operation, logical request/actor scope and stored result. Reject payload mismatch, retain one key through timeout/reload, check outcome before changing an uncertain cart, and test replay, duplicate receipt and rollback. D1 timeout does not cancel a write: https://developers.cloudflare.com/d1/observability/debug-d1/",
+      "raised_by_step": "P4-S01"
+    },
+    {
+      "id": "CR-006",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Harden auth and origin boundaries before staff and platform onboarding",
+      "detail": "Critical before P0-S04/P1-S01/P2-S02 pilot access. Define the host/role matrix: app host is tenant-only, admin host is platform-admin-only and a tenant host must match the authenticated tenant. Separate credential verification, session endpoints and business authorization. Use exact-origin CSRF protection for cookie writes and production __Host- cookies; authorize across both individual routes and returned fields (including cost, receipts and export). Bound idle and absolute lifetime, avoid per-request expiry writes, prune expired rows, normalize email/phone identities, rate-limit atomic tenant/account and IP attempts independently with expiry, and use uniform failure behavior. Define first credential and reset/recovery with session revocation; require MFA or equivalent strong second-factor protection for platform admins before production. The draft 100k PBKDF2 is below OWASP's SHA-256 guidance; verify actual Workers limits and choose a versioned KDF within CPU limits or document mitigations before production. Serve CSP/security headers on SPA and API; private responses no-store; keep credentials and unnecessary PII out of logs/audit. References: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html and https://developers.cloudflare.com/workers/static-assets/headers/",
+      "raised_by_step": "P0-S04"
+    },
+    {
+      "id": "CR-007",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Keep sign-in and logout working during subscription restrictions",
+      "detail": "Before P0-S05/P1-S02. The all-non-GET gate conflicts with POST sign-in/logout for expired read-only shops. Define a per-host operation matrix for login, logout, me, business read/write and admin renewal; suspended shops must expose only allowed account/status behavior, and expired users must be able to enter and leave read-only mode. Define inclusive expiry and grace date boundaries against the same tenant-local day used in UI and writes. Renew atomically from current persisted period, with retry-safe payment records and an explicit month-end anchor convention. Cover retries, concurrent renewal, expiry at midnight, suspension and access on both app and shop hosts. Preserve owner decisions on grace and billing.",
+      "raised_by_step": "P0-S05"
+    },
+    {
+      "id": "CR-008",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Keep mobile drafts private and checkout safe when a connection drops",
+      "detail": "Before P0-S07/P6-S01. The single app origin shares localStorage across shops and staff sessions. Scope any retained draft by verified tenant and user, clear it and in-memory state on identity loss/switch, and never persist cost, customer PII or auth responses to browser caches for MVP. Keep the POS catalog in memory by default; do not send unauthorized fields. A max(updated_at) token can miss archive/deletion, product edits and updates sharing a timestamp. Use a monotonic catalog revision or a bounded refresh policy and require explicit reconfirmation of changed checkout prices. Cache only public shell assets; show locked/offline/unknown outcome states, preserve retry identity, test logout/login as another user or shop, and confirm deploy updates do not discard a pending sale. The MVP supports online checkout; offline posting needs owner approval.",
+      "raised_by_step": "P0-S07"
+    },
+    {
+      "id": "CR-009",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Prove receipt and Android hardware support before the pilot",
+      "detail": "Before P6-S03/P9-S01. Keep shop API, service worker, print links and receipt auth same-origin on app.<root>; a redirect to a shop subdomain changes session context and can leave the verified TWA. Verify DAL on the signed Play build and use the Play app-signing certificate where applicable. Replace invalid @page size: 58mm auto/80mm auto with valid CSS and printer/media-specific settings. Stable reprints require issued display number, line/unit values, original due before/after and the necessary shop/party details and cash tender/change policy, independent of later edits; avoid scan/print failures duplicating a sale. Confirm at least the supported low-end Android, camera or keyboard scanner, 58/80mm printers and A4 on hardware, with PDF/share or typed lookup fallback. Define whether direct Bluetooth printing, iOS or offline queue is a pilot requirement before promising it. References: https://developer.chrome.com/docs/android/trusted-web-activity/multi-origin and https://drafts.csswg.org/css-page-3/#page-size",
+      "raised_by_step": "P6-S03"
+    },
+    {
+      "id": "CR-010",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Bound one-D1 and mobile performance at realistic shop load",
+      "detail": "Before P6-S01/P8-S02 and verify in P9-S02. Set a pilot workload with shop count, cashiers, peak carts, catalog size and history. D1 serializes each database's queries and limits rows/bytes, bound parameters and per-invocation queries differently by plan. Set request, cart, history window and POS catalog payload caps; use tenant-first indexes with query plans and stable pagination on heavy paths. Full-catalog preload is acceptable only within a measured payload/device budget, otherwise switch that path to bounded search. Measure checkout and report p95/error rates under competing writes, D1 rows scanned and storage, and real low-end Android cold/warm performance, including fonts. Set thresholds for optimizing queries or later partitioning by tenant. Keep one Worker and D1 for the pilot. Limits: https://developers.cloudflare.com/d1/platform/limits/",
+      "raised_by_step": "P6-S01"
+    },
+    {
+      "id": "CR-011",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Make final verification and recovery precede go-live",
+      "detail": "Before P9-S03/P9-S04. P9-S03 currently asks for deploy approval before the P9-S04 final journey. Prepare in P9-S03, then require a green full journey/T3/T5 and signed device checks before actual go-live. Establish observability for 5xx, D1 overload, checkout/replay failures, slow queries and restore events. Validate wildcard DNS/TLS, deny alternate Worker ingress in production, and test security headers on both SPA and API. Document migration compatibility, staging rehearsal, rollback, owner-approved RPO/RTO and tenant export/recovery. D1 Time Travel overwrites the entire shared database in place; rehearse tenant-scoped restore/reconciliation with disposable data and never use shared rollback to fix one shop by default. Actual remote migration/restore/deploy still requires authorization. Time Travel: https://developers.cloudflare.com/d1/reference/time-travel/",
+      "raised_by_step": "P9-S03"
+    },
+    {
+      "id": "CR-012",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Resolve MVP shop workflows and reporting definitions explicitly",
+      "detail": "Before P3/P6/P8 and pharmacy onboarding. Clarify whether attributes are generation hints or saved variant selections, and test duplicate combination handling. Define distinct quick-add/catalog permissions and custom item behavior, initial catalog/stock setup and the minimum stocktake/correction flow. Shop and platform dashboards share presentation components with separate scopes, permissions and metrics. Reports must distinguish booked revenue/COGS from cash/digital movement and dues, state when voids/reversals affect historical periods, show unknown costs as incomplete valuation, and reconcile day/month/year totals. Set safe CSV scope and formula handling. Confirm with the owner whether pharmacy pilots must track batches/expiry; current roadmap defers them, so do not claim expiry-aware pharmacy inventory before that decision. Keep loyalty, multi-branch, tax and new payment integrations outside the current roadmap.",
+      "raised_by_step": "P3-S02"
+    }
+  ],
+  "open_questions_ref": ".ai/plan.md §13 (Q1–Q7, defaults in use until the user decides)",
+  "todo": [
+    {
+      "id": "P0-S01",
+      "phase": "P0",
+      "title": "Scaffold Vite + Preact + Hono worker + D1 + tests",
+      "done": false,
+      "next": true,
+      "status": "in_progress",
+      "depends_on": [],
+      "refs": [
+        "plan §2",
+        "plan §3",
+        "SKILL.md §1"
+      ],
+      "goal": "One repo where `npm run dev` serves the Preact SPA and the Hono API from one Worker on workerd with a local D1, and tests run on real workerd.",
+      "actions": [
+        "git init; .gitignore (node_modules, .wrangler, dist, .dev.vars); first commit of .ai/ and AGENTS.md",
+        "npm init; install: hono, @hono/valibot-validator, valibot, preact, preact-iso, @preact/signals, lucide-preact, motion; dev: vite, @preact/preset-vite, @cloudflare/vite-plugin, wrangler, tailwindcss, @tailwindcss/vite, typescript, vitest, @cloudflare/vitest-pool-workers, @cloudflare/workers-types, @playwright/test. Pin exact versions.",
+        "wrangler.jsonc: name, main src/worker/index.ts, compatibility_date (recent), D1 binding DB (local id placeholder), assets {directory: dist/client, not_found_handling: single-page-application, run_worker_first: [\"/api/*\"]}, vars ROOT_DOMAIN=localhost",
+        "vite.config.ts with preact(), tailwindcss(), cloudflare(); src/client/main.tsx renders a placeholder; src/worker/index.ts Hono app with GET /api/health → {ok:true}",
+        "package.json scripts: dev, build, check, db:migrate, db:seed, test, e2e",
+        "vitest.config.ts with defineWorkersConfig + D1 migrations (TEST_MIGRATIONS); tests/worker/health.test.ts",
+        "Record installed versions and first build gzip sizes in the step notes"
+      ],
+      "files": [
+        "package.json",
+        "wrangler.jsonc",
+        "vite.config.ts",
+        "vitest.config.ts",
+        "tsconfig.json",
+        "src/worker/index.ts",
+        "src/worker/env.ts",
+        "src/client/main.tsx",
+        "src/client/styles.css",
+        "index.html",
+        "tests/worker/health.test.ts",
+        ".gitignore"
+      ],
+      "acceptance": [
+        "npm run dev → http://localhost:5173 shows the SPA and /api/health returns {ok:true}",
+        "http://demo.localhost:5173/api/health works (subdomain reaches the worker)",
+        "npm run check green",
+        "npm run build: client JS < 20 KB gz at this stage",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "routine",
+      "review": "recommended",
+      "review_focus": [
+        "versions pinned",
+        "assets SPA mode + run_worker_first for /api",
+        "no remote bindings used in dev/test"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": [
+        "2026-11-30T23:26:30Z — started"
+      ]
+    },
+    {
+      "id": "P0-S02",
+      "phase": "P0",
+      "title": "D1 schema migration 0001 + dev seed",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P0-S01"
+      ],
+      "refs": [
+        "plan §5",
+        "plan §6"
+      ],
+      "goal": "All core tables, checks and indexes exist in migrations/0001_init.sql exactly as plan §6 (with any agreed refinement), plus a dev-only seed.",
+      "actions": [
+        "Write migrations/0001_init.sql from plan §6; PRAGMA foreign_keys is on in D1 by default — keep FK order valid",
+        "scripts/seed.sql: one super_admin (admin host), tenant \"demo\" (subdomain demo, subscription_end +30 days), shop_admin, manager, salesman; a few catalog items. Passwords hashed with the real PBKDF2 format — generate with a tiny node script scripts/hash.mjs and paste",
+        "tests/worker/schema.test.ts: checks fire — total ≠ subtotal−discount rejected, due without party rejected, duplicate client_ref per tenant rejected but allowed across tenants, users_login unique with NULL tenant (two super admins with same login rejected), variant barcode unique per tenant only",
+        "Document any deviation from plan §6 in plan §6 and the step notes"
+      ],
+      "files": [
+        "migrations/0001_init.sql",
+        "scripts/seed.sql",
+        "scripts/hash.mjs",
+        "tests/worker/schema.test.ts"
+      ],
+      "acceptance": [
+        "npm run db:migrate && npm run db:seed succeed on a fresh local D1",
+        "schema tests green and each one fails if its CHECK/index is removed (mutation-checked)",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [
+        "seed.sql is never run with --remote; its passwords are dev-only and documented as such"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "UNIQUE with NULL columns does not block duplicates in SQLite — use IFNULL expression indexes",
+        "REAL for money creeps in easily — every money/qty column is INTEGER",
+        "D1 migrations cannot be edited after being applied — fix forward with 0002"
+      ],
+      "review_focus": [
+        "every tenant table has tenant_id NOT NULL + index starting with tenant_id",
+        "CHECK constraints match plan §6",
+        "NULL-distinct unique traps handled"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P0-S03",
+      "phase": "P0",
+      "title": "Host parsing + tenant detection middleware",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P0-S02"
+      ],
+      "refs": [
+        "plan §4"
+      ],
+      "goal": "Every request knows its host kind (root/app/admin/tenant) and, for tenant hosts, the tenant row; unknown or reserved subdomains are refused.",
+      "actions": [
+        "src/worker/middleware/host.ts: parse Host against ROOT_DOMAIN (prod) and *.localhost (dev); lower-case; strip port; reserved list from plan §4",
+        "tenant lookup by subdomain (one indexed query); unknown subdomain → 404 TENANT_NOT_FOUND for /api, SPA still served for assets",
+        "c.set host kind + tenant on context; unit tests for parsing (demo.localhost:5173, app.localhost, admin.example.com, a.b.example.com rejected, EXAMPLE.com upper-case, IP host)"
+      ],
+      "files": [
+        "src/worker/middleware/host.ts",
+        "src/worker/middleware/tenant.ts",
+        "src/worker/index.ts",
+        "tests/worker/host.test.ts"
+      ],
+      "acceptance": [
+        "host tests green",
+        "GET demo.localhost/api/health returns tenant demo; GET nope.localhost/api/... → 404",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [
+        "tenant is never taken from a header other than Host, a query param or the body",
+        "nested subdomains (x.demo.<root>) are rejected"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "X-Forwarded-Host spoofing — ignore it",
+        "port in Host breaks naive split"
+      ],
+      "review_focus": [
+        "parsing edge cases",
+        "reserved subdomains",
+        "no tenant from client input"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P0-S04",
+      "phase": "P0",
+      "title": "Auth: PBKDF2, sessions, login/logout/me, rate limit, role guard",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P0-S03"
+      ],
+      "refs": [
+        "plan §4",
+        "plan §7",
+        "plan §10 items 7–9",
+        "SKILL.md §6"
+      ],
+      "goal": "Users log in per host rules (tenant host: login+password; app host: shop code+login+password; admin host: super admin only) and every request carries a verified user and tenant.",
+      "actions": [
+        "lib/password.ts (hash/verify PBKDF2 100k, timingSafeEqual) with tests",
+        "POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me; cookie sid HttpOnly Secure SameSite=Lax host-only, 30-day sliding",
+        "auth middleware: one JOIN query (SKILL §6); on tenant host session.tenant_id must equal host tenant else 401",
+        "login_attempts: 5 failures per 15 min per ip|login → 429; reset on success",
+        "src/shared/roles.ts permission matrix (plan §7) + middleware guard.ts can(perm); unknown role → deny",
+        "tests: wrong password, inactive user, cross-host cookie reuse (demo cookie on other.localhost → 401), super admin on tenant host refused, rate limit, logout deletes session"
+      ],
+      "files": [
+        "src/worker/lib/password.ts",
+        "src/worker/lib/session.ts",
+        "src/worker/middleware/auth.ts",
+        "src/worker/middleware/guard.ts",
+        "src/worker/routes/auth.ts",
+        "src/shared/roles.ts",
+        "tests/worker/auth.test.ts"
+      ],
+      "acceptance": [
+        "auth tests green, mutation-checked (remove the tenant-equality check → a test fails)",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [
+        "same error message for unknown user and wrong password",
+        "password_hash never leaves the server",
+        "Secure flag off only on localhost"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "PBKDF2 > 100000 iterations throws on Workers",
+        "string compare of hashes is not constant-time",
+        "forgetting to check users.is_active and tenant status in the same query"
+      ],
+      "review_focus": [
+        "session token entropy + hashing",
+        "cross-tenant cookie reuse",
+        "guard fails closed",
+        "rate limit cannot be bypassed by case changes in login"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P0-S05",
+      "phase": "P0",
+      "title": "Tenant status + subscription gate",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P0-S04"
+      ],
+      "refs": [
+        "plan §4 step 3",
+        "plan §13 Q4"
+      ],
+      "goal": "Suspended shops cannot use the app; expired shops follow the Q4 rule (default: 7-day grace, then read-only).",
+      "actions": [
+        "tenant middleware: status suspended → 403 TENANT_SUSPENDED (except /api/auth/me so the UI can explain)",
+        "subscription_end compared with tenant biz_date; in grace → header X-Subscription: grace;<days>; after grace → non-GET → 402 SUBSCRIPTION_EXPIRED",
+        "tests for active / grace / expired / suspended, for GET and POST"
+      ],
+      "files": [
+        "src/worker/middleware/tenant.ts",
+        "src/worker/lib/dates.ts",
+        "tests/worker/subscription.test.ts"
+      ],
+      "acceptance": [
+        "subscription tests green; dates computed in tenant timezone (test a Dhaka-midnight edge)",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "UTC vs Asia/Dhaka date off-by-one at midnight",
+        "super-admin host must not be gated"
+      ],
+      "review_focus": [
+        "gate applies to every write route",
+        "timezone edge"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P0-S06",
+      "phase": "P0",
+      "title": "App shell: design tokens, layout, router, login, i18n, dark mode",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P0-S04"
+      ],
+      "refs": [
+        "plan §8",
+        ".ai/design.md",
+        "C:\\Users\\Laptop Point\\.claude\\design-references.md",
+        "SKILL.md §7"
+      ],
+      "goal": "A beautiful, fast mobile-first shell (bottom nav on phone, sidebar on desktop) with login for all three host kinds, translations (bn/en) and dark mode — the base every page reuses.",
+      "actions": [
+        "Design first: tokens in styles.css @theme (light+dark), type scale, spacing; write them into .ai/design.md",
+        "Core components: Button, Field, Sheet (bottom sheet), ListRow, Money, Empty, Toast, ConfirmSheet, BottomNav with sliding pill, TopBar",
+        "lib/api.ts, lib/store.ts (user, tenant signals), lib/i18n.ts with en.ts/bn.ts; preact-iso router with lazy pages",
+        "Login page variants: tenant host, app host (shop code field), admin host; error and rate-limit messages",
+        "Role-aware nav (hide what the role cannot do); read-only / grace banner from X-Subscription",
+        "Check at 375 px and 1280 px in the browser; Android emulator smoke test (global Mobile Testing Standard)"
+      ],
+      "files": [
+        "src/client/**",
+        "index.html",
+        ".ai/design.md"
+      ],
+      "acceptance": [
+        "login works on demo.localhost, app.localhost and admin.localhost",
+        "first-load JS ≤ 60 KB gz, CSS ≤ 15 KB gz",
+        "no layout shift on load; reduced-motion respected",
+        "emulator screenshot of login + shell attached to notes",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "importing all lucide icons blows the bundle — named imports only",
+        "fonts: subset + swap or LCP suffers",
+        "backdrop-filter jank on cheap Android"
+      ],
+      "review_focus": [
+        "bundle size",
+        "visual quality vs plan §8",
+        "a11y: labels, contrast, focus"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P0-S07",
+      "phase": "P0",
+      "title": "PWA: manifest, icons, service worker (app shell)",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P0-S06"
+      ],
+      "refs": [
+        "plan §2",
+        "plan §8"
+      ],
+      "goal": "The app is installable and opens instantly from cache; API calls are never cached.",
+      "actions": [
+        "public/manifest.webmanifest (name from Q1, start_url /, display standalone, theme colour from tokens, maskable icons)",
+        "public/sw.js: precache built shell assets (hashed), network-only for /api/*, stale-while-revalidate for fonts",
+        "register SW in main.tsx; update prompt when a new version is waiting"
+      ],
+      "files": [
+        "public/manifest.webmanifest",
+        "public/sw.js",
+        "public/icons/*",
+        "src/client/main.tsx"
+      ],
+      "acceptance": [
+        "Lighthouse installable; offline reload shows the shell",
+        "/api responses are not in the cache",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "routine",
+      "review": "none",
+      "verify": [
+        "npm run build",
+        "manual: DevTools Application tab"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P1-S01",
+      "phase": "P1",
+      "title": "Tenants: create with subdomain + first shop admin, edit, suspend",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P0-S05",
+        "P0-S06"
+      ],
+      "refs": [
+        "plan §4",
+        "plan §6 tenants/users",
+        "plan §7"
+      ],
+      "goal": "The super admin, on the admin host only, can create a shop (name, subdomain, plan, end date, first shop_admin login + password), list/search shops, edit and suspend/activate them.",
+      "actions": [
+        "routes/admin/tenants.ts: GET list (search, status, expiring), POST create (tenant + shop_admin in one batch), PATCH edit, POST suspend/activate",
+        "subdomain validation + reserved list + uniqueness (409)",
+        "audit_logs rows for create/suspend",
+        "UI: admin pages (list with status chips, create sheet, detail)",
+        "tests incl. tenant-host user calling admin routes → 403/404"
+      ],
+      "files": [
+        "src/worker/routes/admin/*.ts",
+        "src/client/pages/admin/*",
+        "tests/worker/admin-tenants.test.ts"
+      ],
+      "acceptance": [
+        "created shop works at <sub>.localhost and via app host with shop code",
+        "admin tests green",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "creating tenant and user in two requests leaves orphans — one batch",
+        "subdomain case/whitespace duplicates"
+      ],
+      "review_focus": [
+        "admin routes reachable only by super_admin on admin host",
+        "batch atomicity",
+        "subdomain rules"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P1-S02",
+      "phase": "P1",
+      "title": "Subscriptions: extend monthly/yearly, history, admin dashboard",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P1-S01"
+      ],
+      "refs": [
+        "plan §6 subscription_payments",
+        "plan §13 Q4 Q6"
+      ],
+      "goal": "The super admin extends a shop by a month or a year (from the later of today or current end), records the payment, sees history and an expiring-soon dashboard.",
+      "actions": [
+        "POST /api/admin/tenants/:id/subscription {plan_type, amount, note} → batch: payment row + tenants.subscription_end + audit",
+        "admin dashboard: active / grace / expired / suspended counts, expiring in 7 days list",
+        "tests: extension from expired vs active dates, month-end (Jan 31 + 1 month)"
+      ],
+      "files": [
+        "src/worker/routes/admin/subscriptions.ts",
+        "src/client/pages/admin/*",
+        "tests/worker/admin-subscriptions.test.ts"
+      ],
+      "acceptance": [
+        "date math tests green including month-end and leap year",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "Jan 31 + 1 month",
+        "extending from today when the end date is still in the future loses paid days"
+      ],
+      "review_focus": [
+        "date math",
+        "audit row"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P2-S01",
+      "phase": "P2",
+      "title": "Shop profile & receipt settings",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P1-S01"
+      ],
+      "refs": [
+        "plan §6 tenants",
+        "plan §9",
+        "plan §10 item 10"
+      ],
+      "goal": "The shop admin edits name, logo, address, mobile, receipt size, invoice template, prefix, footer, timezone, language and the negative-stock setting.",
+      "actions": [
+        "GET/PATCH /api/settings (shop_admin); subdomain and subscription fields not editable here",
+        "logo: client resizes to ≤256 px WebP, server checks data-URL prefix and ≤ 40 KB",
+        "UI settings page with live receipt preview per size/template"
+      ],
+      "files": [
+        "src/worker/routes/settings.ts",
+        "src/client/pages/settings/*",
+        "tests/worker/settings.test.ts"
+      ],
+      "acceptance": [
+        "oversized or non-image logo refused with DB unchanged",
+        "manager/salesman → 403",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "SVG data URLs can carry script — only png/jpeg/webp"
+      ],
+      "review_focus": [
+        "field allow-list (no mass assignment of status/subscription_end)",
+        "logo validation"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P2-S02",
+      "phase": "P2",
+      "title": "Users & roles within a shop",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P2-S01"
+      ],
+      "refs": [
+        "plan §7"
+      ],
+      "goal": "The shop admin adds users (name, mobile/email, password, role manager|salesman|shop_admin), edits, deactivates and resets passwords; a shop always keeps one active shop_admin.",
+      "actions": [
+        "routes/users.ts CRUD (no hard delete); role super_admin never assignable here",
+        "deactivate/reset deletes the user sessions",
+        "guard: cannot deactivate or demote the last active shop_admin (guarded SQL count in the batch)",
+        "audit role changes",
+        "UI list + sheet; self-service change password for every user"
+      ],
+      "files": [
+        "src/worker/routes/users.ts",
+        "src/client/pages/users/*",
+        "tests/worker/users.test.ts"
+      ],
+      "acceptance": [
+        "last-admin guard holds under two parallel demote requests (test)",
+        "cross-tenant user id → 404",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "race: two admins demote each other at once",
+        "login uniqueness per tenant, not global"
+      ],
+      "review_focus": [
+        "last-admin race",
+        "privilege escalation (manager making itself admin)",
+        "session revocation"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P3-S01",
+      "phase": "P3",
+      "title": "Catalog items CRUD (category, brand, unit, attribute + values)",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P2-S02"
+      ],
+      "refs": [
+        "plan §6 catalog_items"
+      ],
+      "goal": "One small API and one screen with tabs manage categories, brands, units and attributes with values; inline quick-add from product form.",
+      "actions": [
+        "routes/catalog.ts: GET ?type=, POST, PATCH, DELETE (409 IN_USE when referenced)",
+        "seed sensible units on tenant create (pcs, kg, g, litre, box, dozen, feet, metre) — note in P1-S01 batch or here",
+        "UI: segmented tabs, list with inline rename, add field"
+      ],
+      "files": [
+        "src/worker/routes/catalog.ts",
+        "src/client/pages/catalog/*",
+        "tests/worker/catalog.test.ts"
+      ],
+      "acceptance": [
+        "duplicate name (case-insensitive) → 409",
+        "delete in-use → 409",
+        "cross-tenant id → 404",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "routine",
+      "review": "recommended",
+      "review_focus": [
+        "tenant scope on parent_id",
+        "in-use check covers products and variants"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P3-S02",
+      "phase": "P3",
+      "title": "Product create/edit with variants, units, barcode, opening stock",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P3-S01"
+      ],
+      "refs": [
+        "plan §5",
+        "plan §6 products/variants/stock_movements",
+        "plan §13 Q2"
+      ],
+      "goal": "Add a product in one screen: name, category, brand, sale unit, sale price, optional variants (else Default), purchase unit + rate + purchase price (manual when no supplier), barcode, low-stock level, opening stock.",
+      "actions": [
+        "routes/products.ts: POST (product + variants + opening stock_movements in one batch), PATCH, deactivate; GET detail",
+        "purchase price entered per purchase unit is converted to cost per sale unit (÷ unit_rate) — show both in UI",
+        "variant generator: pick attribute values → rows to edit prices",
+        "price changes on edit are audited",
+        "UI: fast form, sensible defaults (unit pcs, rate 1), sticky save"
+      ],
+      "files": [
+        "src/worker/routes/products.ts",
+        "src/shared/schemas.ts",
+        "src/client/pages/products/form.tsx",
+        "tests/worker/products.test.ts"
+      ],
+      "acceptance": [
+        "product without variants gets exactly one Default variant",
+        "opening stock creates matching stock_movements; sum(movements) = stock",
+        "category/brand/unit ids of another tenant → 404",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "required",
+      "pitfalls": [
+        "unit_rate q3 rounding on cost",
+        "barcode unique per tenant only",
+        "editing stock directly in the product form bypasses movements — stock changes only via movements"
+      ],
+      "review_focus": [
+        "stock = sum of movements invariant",
+        "conversion math",
+        "cross-tenant FK ids"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P3-S03",
+      "phase": "P3",
+      "title": "Product list: search, filters, barcode scan, quick price edit",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P3-S02"
+      ],
+      "refs": [
+        "plan §8",
+        "SKILL.md §7 catalog cache + barcode"
+      ],
+      "goal": "Find any product in under a second by name or barcode (camera or scanner), see stock and price, and change a price inline.",
+      "actions": [
+        "GET /api/products?q=&category=&low=1&page=",
+        "BarcodeDetector camera scan with typed fallback",
+        "inline price edit (audited, permission catalog.edit)",
+        "virtualised/paginated list, skeleton loading"
+      ],
+      "files": [
+        "src/worker/routes/products.ts",
+        "src/client/pages/products/list.tsx",
+        "src/client/components/Scanner.tsx"
+      ],
+      "acceptance": [
+        "search returns in < 150 ms on 2 000 seeded products locally",
+        "salesman sees no cost price",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "routine",
+      "review": "recommended",
+      "review_focus": [
+        "cost hidden from salesman in API, not only UI"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P4-S01",
+      "phase": "P4",
+      "title": "Customers (B2C/B2B) and suppliers with opening due",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P2-S02"
+      ],
+      "refs": [
+        "plan §6 parties"
+      ],
+      "goal": "Manage customers (b2c/b2b) and suppliers: name, mobile, address, opening due; search by name or mobile; quick-add from POS/purchase.",
+      "actions": [
+        "routes/parties.ts CRUD (soft delete), opening due recorded as a due_transaction-like opening entry or documented column rule",
+        "list with due chips, filters (type, has due)",
+        "tests incl. cross-tenant"
+      ],
+      "files": [
+        "src/worker/routes/parties.ts",
+        "src/client/pages/parties/*",
+        "tests/worker/parties.test.ts"
+      ],
+      "acceptance": [
+        "party due equals opening + invoices − payments for seeded data",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "opening due written straight into parties.due without a trace — keep a traceable entry"
+      ],
+      "review_focus": [
+        "due traceability",
+        "mobile uniqueness is not forced (families share numbers) — warn only"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P4-S02",
+      "phase": "P4",
+      "title": "Due collection, supplier payment, party statement",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P4-S01"
+      ],
+      "refs": [
+        "plan §6 due_transactions",
+        "plan §5 audit"
+      ],
+      "goal": "Collect due from a customer or pay a supplier (cash/digital, note) and see a party statement (opening, invoices, payments, running balance).",
+      "actions": [
+        "POST /api/parties/:id/payments → batch: due_transactions + parties.due update (guard: amount ≤ due unless advance is allowed — Q: default not allowed)",
+        "void a payment with reason (reverse + audit) instead of edit/delete",
+        "GET statement with running balance",
+        "print/share statement"
+      ],
+      "files": [
+        "src/worker/routes/parties.ts",
+        "src/client/pages/parties/statement.tsx",
+        "tests/worker/dues.test.ts"
+      ],
+      "acceptance": [
+        "concurrent double collection cannot push due below 0 (test)",
+        "statement closing balance = parties.due",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "direction sign mixed up between customer and supplier",
+        "float rounding — integers only"
+      ],
+      "review_focus": [
+        "guarded due update",
+        "statement = cached balance invariant"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P5-S01",
+      "phase": "P5",
+      "title": "Purchase entry (with or without supplier) updates stock and cost",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P3-S02",
+        "P4-S02"
+      ],
+      "refs": [
+        "plan §6 key write recipes",
+        "plan §13 Q2"
+      ],
+      "goal": "Record goods bought: optional supplier, lines in purchase unit with price, discount, paid/due, cash/digital; stock and cost update atomically.",
+      "actions": [
+        "POST /api/purchases (client_ref idempotent): server converts qty × unit_rate to sale units, cost per sale unit, moving-average cost per Q2, stock_movements(purchase), supplier due",
+        "GET list/detail; void purchase with reason (reverses stock; refuses if it would make stock negative while negative stock is off)",
+        "UI: scan/search to add lines, last cost shown, totals live"
+      ],
+      "files": [
+        "src/worker/routes/purchases.ts",
+        "src/worker/lib/stock.ts",
+        "src/client/pages/purchases/*",
+        "tests/worker/purchases.test.ts"
+      ],
+      "acceptance": [
+        "replay with same client_ref returns the same invoice",
+        "due without supplier refused",
+        "moving-average cost golden test (hand-computed numbers)",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "average cost when current stock ≤ 0 — use the new cost",
+        "converting price and qty twice"
+      ],
+      "review_focus": [
+        "cost math",
+        "atomic batch",
+        "idempotency",
+        "tenant check on every variant id"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P5-S02",
+      "phase": "P5",
+      "title": "Stock adjustments (damage, loss, manual) and stock history",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P5-S01"
+      ],
+      "refs": [
+        "plan §6 stock_movements"
+      ],
+      "goal": "Record damage/loss/manual add/remove with a reason; see a per-variant history; loss is valued at cost for reports.",
+      "actions": [
+        "POST /api/stock/adjust (manager+) → movement + variant stock + audit in one batch",
+        "GET /api/stock/:variantId/history (paginated)",
+        "UI: adjust sheet from product page and list"
+      ],
+      "files": [
+        "src/worker/routes/stock.ts",
+        "src/client/pages/stock/*",
+        "tests/worker/stock.test.ts"
+      ],
+      "acceptance": [
+        "stock = sum(movements) after a mixed sequence",
+        "salesman → 403",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "sign of qty per type",
+        "removing more than stock when negative stock is off"
+      ],
+      "review_focus": [
+        "stock invariant",
+        "permission",
+        "audit"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P5-S03",
+      "phase": "P5",
+      "title": "Low-stock list and reorder helper",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P5-S02"
+      ],
+      "refs": [
+        "plan §8"
+      ],
+      "goal": "A clear list of variants at or below their alert level, with one tap to start a purchase prefilled with them.",
+      "actions": [
+        "GET /api/stock/low",
+        "UI list + \"create purchase\" with selected lines",
+        "dashboard badge count"
+      ],
+      "files": [
+        "src/worker/routes/stock.ts",
+        "src/client/pages/stock/low.tsx"
+      ],
+      "acceptance": [
+        "list matches seeded low items",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "routine",
+      "review": "none",
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P6-S01",
+      "phase": "P6",
+      "title": "POS sale: cart, price change, discount, cash/digital, due, idempotent checkout",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P5-S01",
+        "P4-S02"
+      ],
+      "refs": [
+        "plan §6 key write recipes",
+        "plan §7",
+        "plan §8 POS",
+        "SKILL.md §5",
+        "plan §13 Q3 Q5"
+      ],
+      "goal": "The fastest possible sale on a phone: search/scan, tap to add, change qty/price, discount, choose walk-in or a customer, pay cash or digital (full, partial with due), one atomic idempotent checkout.",
+      "actions": [
+        "GET /api/pos/catalog (+version) for the client cache",
+        "POST /api/sales: validate lines in tenant, recompute totals, negative-stock rule Q3, cost_price snapshot, price-override audit, batch per SKILL §5, client_ref replay",
+        "UI per plan §8: tiles, cart sheet, number pad, pay sheet, success with print/new sale",
+        "cart kept in localStorage so a reload does not lose it",
+        "Android emulator run of a full sale"
+      ],
+      "files": [
+        "src/worker/routes/pos.ts",
+        "src/worker/routes/sales.ts",
+        "src/client/pages/pos/*",
+        "src/client/lib/cart.ts",
+        "tests/worker/sales.test.ts",
+        "tests/e2e/journey.spec.ts"
+      ],
+      "acceptance": [
+        "3-item cash sale in ≤ 6 taps on 375 px",
+        "client totals tampered → 422 and DB unchanged",
+        "double-tap Pay creates one invoice",
+        "due without customer refused",
+        "invoice numbers sequential per tenant under parallel sales (test)",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "trusting client prices/totals",
+        "invoice_no race",
+        "stock decremented in sale units vs purchase units",
+        "catalog cache showing stale price — server price is truth unless overridden explicitly"
+      ],
+      "review_focus": [
+        "atomicity",
+        "idempotency",
+        "totals recompute",
+        "tenant scope on variant/party ids",
+        "override audit",
+        "tap count"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P6-S02",
+      "phase": "P6",
+      "title": "Instant sale (custom item) and quick-add product from POS",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P6-S01"
+      ],
+      "refs": [
+        "plan §6 invoice_items.variant_id NULL"
+      ],
+      "goal": "Sell something not in the catalog (name + price, no stock) or create a product inline from POS without leaving the sale.",
+      "actions": [
+        "POS \"custom item\" line → invoice_items with variant_id NULL, cost 0 (profit report flags it)",
+        "quick-add sheet: name, price, unit (+ optional cost, stock) → creates product + Default variant, then adds to cart",
+        "permission: quick-add needs catalog.edit; custom item allowed per Q5"
+      ],
+      "files": [
+        "src/client/pages/pos/*",
+        "src/worker/routes/sales.ts",
+        "src/worker/routes/products.ts",
+        "tests/worker/sales.test.ts"
+      ],
+      "acceptance": [
+        "custom line does not touch stock",
+        "quick-added product appears in catalog cache",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "custom items inflate profit (cost 0) — reports must label them"
+      ],
+      "review_focus": [
+        "no stock movement for NULL variant",
+        "permission"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P6-S03",
+      "phase": "P6",
+      "title": "Receipt / invoice print (58 mm, 80 mm, A4 templates)",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P6-S01",
+        "P2-S01"
+      ],
+      "refs": [
+        "plan §9"
+      ],
+      "goal": "Print or share a correct receipt in the shop's chosen size and template right after a sale or from history.",
+      "actions": [
+        "/print/:id route, print CSS per size, three templates",
+        "shows previous/current due for parties",
+        "test on Chrome desktop print preview and Android emulator print preview"
+      ],
+      "files": [
+        "src/client/pages/print/*",
+        "src/client/styles.css"
+      ],
+      "acceptance": [
+        "58/80/A4 previews fit without clipping; numbers match the invoice",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "fonts too small on 58 mm",
+        "logo too large for thermal"
+      ],
+      "review_focus": [
+        "numbers match DB",
+        "no other tenant invoice printable by id"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P6-S04",
+      "phase": "P6",
+      "title": "Sales list, invoice detail, void with reason",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P6-S01"
+      ],
+      "refs": [
+        "plan §6 void recipe",
+        "plan §7"
+      ],
+      "goal": "See today's and past sales, open one, reprint, and void it with a reason (stock and due reversed, audit kept) — no deletes.",
+      "actions": [
+        "GET /api/sales?date=&party=&q=; GET /api/sales/:id",
+        "POST /api/sales/:id/void {reason} — guarded status=done update; reverse stock (void movements), party due, audit",
+        "salesman sees only own sales of today"
+      ],
+      "files": [
+        "src/worker/routes/sales.ts",
+        "src/client/pages/sales/*",
+        "tests/worker/void.test.ts"
+      ],
+      "acceptance": [
+        "double void is a no-op with 409",
+        "after void: stock and due back to pre-sale values",
+        "salesman → 403 on void",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "void applied twice under race",
+        "void after customer paid part of the due — refuse or define (default: refuse if party due < invoice due; tell the user to record a payment void first)"
+      ],
+      "review_focus": [
+        "guarded status transition",
+        "reversal correctness",
+        "audit"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P7-S01",
+      "phase": "P7",
+      "title": "Expenses with categories",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P2-S02"
+      ],
+      "refs": [
+        "plan §6 expenses",
+        "SKILL.md §2 route skeleton"
+      ],
+      "goal": "Add shop expenses quickly (category suggestions, amount, date, method, note), list by day/month, edit within the day, void otherwise.",
+      "actions": [
+        "routes/expenses.ts",
+        "UI quick-add sheet with recent categories",
+        "tests incl. cross-tenant and salesman add-only"
+      ],
+      "files": [
+        "src/worker/routes/expenses.ts",
+        "src/client/pages/expenses/*",
+        "tests/worker/expenses.test.ts"
+      ],
+      "acceptance": [
+        "expense totals per day match seeded data",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "biz_date from client in another timezone — default from tenant tz"
+      ],
+      "review_focus": [
+        "permission add-only for salesman",
+        "tenant scope"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P8-S01",
+      "phase": "P8",
+      "title": "Dashboard (today at a glance)",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P6-S04",
+        "P7-S01",
+        "P5-S03"
+      ],
+      "refs": [
+        "plan §7 report visibility",
+        "plan §8"
+      ],
+      "goal": "One screen: today's sales, cash vs digital, gross profit, expenses, due collected, receivable/payable totals, low-stock count, last sales; salesman sees only own today sales.",
+      "actions": [
+        "GET /api/dashboard — a few indexed aggregate queries batched",
+        "count-up numbers, quick actions (Sell, Purchase, Expense, Collect due)"
+      ],
+      "files": [
+        "src/worker/routes/reports.ts",
+        "src/client/pages/dashboard.tsx",
+        "tests/worker/dashboard.test.ts"
+      ],
+      "acceptance": [
+        "numbers equal hand-computed seed totals; voided invoices excluded",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "including void invoices",
+        "profit for custom items (cost 0) — label"
+      ],
+      "review_focus": [
+        "void exclusion",
+        "cost/profit hidden from salesman"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P8-S02",
+      "phase": "P8",
+      "title": "Reports: daily, monthly, yearly + due, stock value, top products, CSV",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P8-S01"
+      ],
+      "refs": [
+        "plan §5 biz_date",
+        "plan §6"
+      ],
+      "goal": "Correct money reports by day/month/year: sales, purchases, expenses, gross profit (Σ(unit_price−cost_price)×qty − discount), loss (adjustments at cost), net profit, cash vs digital, due receivable/payable, stock valuation, top products; CSV export.",
+      "actions": [
+        "GET /api/reports/summary?from&to&group=day|month|year",
+        "GET /api/reports/due, /stock-value, /top-products",
+        "golden-data test: a fixed seed with hand-computed expected numbers",
+        "UI: period switcher, simple bar chart (inline SVG, no chart lib), tables, CSV download"
+      ],
+      "files": [
+        "src/worker/routes/reports.ts",
+        "src/client/pages/reports/*",
+        "tests/worker/reports.test.ts"
+      ],
+      "acceptance": [
+        "golden report test green; sums equal across day/month/year groupings",
+        "invoice discount allocated consistently in profit",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "discount double-counted in profit",
+        "grouping by UTC date",
+        "qty q3 × price overflow — keep integer math in SQL with /1000 at the end"
+      ],
+      "review_focus": [
+        "money correctness vs golden data",
+        "void exclusion",
+        "permission"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P9-S01",
+      "phase": "P9",
+      "title": "TWA Android app (Bubblewrap) on the app host",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P0-S07",
+        "P6-S03"
+      ],
+      "refs": [
+        "plan §4 D-002",
+        "plan §2"
+      ],
+      "goal": "A signed Android app that opens app.<root> full-screen (verified Digital Asset Links), with splash and icons, tested on the emulator.",
+      "actions": [
+        "twa/ via bubblewrap init (host app.<root>); signing key kept out of git (ask the user where to store it)",
+        "public/.well-known/assetlinks.json served by the worker on the app host",
+        "emulator test: install, login with shop code, full sale, print preview"
+      ],
+      "files": [
+        "twa/**",
+        "public/.well-known/assetlinks.json"
+      ],
+      "acceptance": [
+        "no URL bar in the TWA (asset links verified)",
+        "emulator screenshots in notes",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "signing key committed to git",
+        "assetlinks fingerprint of debug vs release key"
+      ],
+      "review_focus": [
+        "key handling",
+        "asset links"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P9-S02",
+      "phase": "P9",
+      "title": "Performance, accessibility and Bangla pass",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P8-S02"
+      ],
+      "refs": [
+        "plan §2 budgets",
+        "plan §8"
+      ],
+      "goal": "Every budget in plan §2 is met and measured; the app is usable in Bangla, with a screen reader basics and on a cheap Android.",
+      "actions": [
+        "measure bundle, Lighthouse mobile, API p50 with seeded data",
+        "fix the biggest offenders",
+        "complete bn translations; check long Bangla strings do not break layouts",
+        "a11y review: labels, contrast, focus order, touch targets"
+      ],
+      "files": [
+        "src/client/**"
+      ],
+      "acceptance": [
+        "budgets met (numbers in notes)",
+        "Lighthouse mobile performance ≥ 90, accessibility ≥ 95",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "routine",
+      "review": "recommended",
+      "review_focus": [
+        "real measurements, not estimates"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P9-S03",
+      "phase": "P9",
+      "title": "Production deploy readiness (wildcard route, D1 prod, backups, headers)",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P9-S02"
+      ],
+      "refs": [
+        "plan §4 production routing",
+        "plan §10"
+      ],
+      "goal": "Everything needed to go live is prepared and checked; the actual deploy and remote migration happen only after the user says yes.",
+      "actions": [
+        "wrangler.jsonc env.production: routes *.<root>/* and <root>/*, real D1 id, ROOT_DOMAIN",
+        "security headers middleware (CSP etc.)",
+        "backup/restore runbook with D1 Time Travel",
+        "first super admin creation runbook (no seed in prod)",
+        "ask the user before wrangler deploy and d1 migrations apply --remote"
+      ],
+      "files": [
+        "wrangler.jsonc",
+        "src/worker/middleware/headers.ts",
+        "docs/deploy.md"
+      ],
+      "acceptance": [
+        "checklist complete; user approved deploy",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "running seed.sql on production",
+        "custom domain instead of route for wildcard"
+      ],
+      "review_focus": [
+        "no dev secrets in prod",
+        "headers",
+        "runbooks"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P9-S04",
+      "phase": "P9",
+      "title": "Final journey test and full serial suite",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P9-S03"
+      ],
+      "refs": [
+        "plan §11"
+      ],
+      "goal": "The whole product is proven end to end on a fresh local DB and the serial suite is green before release.",
+      "actions": [
+        "extend tests/e2e/journey.spec.ts to the full plan §11 scenario at 375 px and desktop",
+        "T3 then T5",
+        "Android emulator full journey"
+      ],
+      "files": [
+        "tests/e2e/journey.spec.ts"
+      ],
+      "acceptance": [
+        "journey green, T5 green, emulator journey screenshots",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "asserting only HTTP status — assert persisted totals"
+      ],
+      "review_focus": [
+        "journey covers money paths",
+        "cleanup of test DBs"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": []
+    }
+  ],
+  "backlog_ref": ".ai/plan.md §14",
+  "last_saved": "2026-11-30T23:26:30Z",
+  "last_full_progress_save": "2026-11-30T18:29:17Z"
+}
