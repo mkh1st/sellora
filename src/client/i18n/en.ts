@@ -10,5 +10,6 @@ export const en = {
   ready: 'Choose a section to continue.', online: 'Online', offline: 'Offline',
   suspended: 'This shop is suspended. Contact your administrator.',
   readOnly: 'Your subscription has expired. This shop is read-only.',
+  updateAvailable: 'A Sellora update is ready.', reloadApp: 'Reload Sellora',
   grace: (days: string) => `Subscription grace period · ${days} day(s) left`,
 }

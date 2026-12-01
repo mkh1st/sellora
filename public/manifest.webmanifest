@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Sellora",
+  "short_name": "Sellora",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f2",
+  "theme_color": "#f4f6f2",
+  "icons": [
+    { "src": "/icons/sellora-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/sellora-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

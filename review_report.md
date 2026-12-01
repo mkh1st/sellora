@@ -15,3 +15,11 @@ The independent review found that a failed session check could leave the app or 
 - Chromium passed 10/10 shell tests across 375×812 and 1280×800, with zero initial cumulative layout shift in the three sign-in variants. The combined subscription, shell, auth and journey run passed 22/22.
 - TypeScript and 62 Workerd tests passed. The shell build remained within the 60 kB JS and 15 kB CSS gzip budgets.
 - Android emulator verified sign-in, Sell navigation and sign-out through a temporary WebView harness. Login and shell screenshots are in .wrangler/p0-s06-evidence.
+
+## 2026-12-01 — Phase P0, P0-S07 PWA
+
+The independent review found that activating an update could strand older tabs on a release whose hashed chunks had been removed. The service worker retains one previous generation of public assets. Chromium verified that a second tab can still load its old chunk after the first accepts an update.
+
+- The production PWA suite passed 4/4 across 375×812 and 1280×800. Chromium DevTools reported zero installability errors. The tests verified the offline shell and network-only API and R2 paths.
+- Android emulator WebView loaded the shell offline and showed a connection message. Auth remained unavailable offline. Chromium desktop supplied the installability evidence.
+- Total client assets measured 18,865 bytes JS and 3,870 bytes CSS gzip. CR-008 checkout retry and future identity-scoped draft behavior remain open.

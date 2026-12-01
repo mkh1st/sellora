@@ -2,3 +2,9 @@
   Content-Security-Policy: default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
+
+/sw.js
+  Cache-Control: no-cache
+
+/sw-assets.js
+  Cache-Control: no-cache

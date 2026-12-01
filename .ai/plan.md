@@ -194,7 +194,7 @@ Read `.ai/design.md` before UI work and record new design decisions there.
   sheet: amount received (number pad, quick notes ৳100/500/1000 and "exact"), cash | digital toggle, change or due
   shown live, customer picker only when due > 0 or user wants it. Target: a 3-item cash sale in ≤ 6 taps.
 - **Forgiveness:** undo toast after removing a cart line; void with reason instead of delete; nothing destructive without a confirm.
-- **Speed:** catalog cached in memory + `localStorage` with a version stamp; optimistic UI for cart; skeletons not spinners.
+- **Speed:** catalog kept in memory per verified session and refreshed by a monotonic revision or bounded freshness window. The service worker caches the public shell only. Cart edits are optimistic in memory and checkout requires a connection.
 - **Look:** calm neutral ground, one confident brand accent, big tabular numerals for money, soft cards, 44 px touch
   targets, dark mode, Bangla + English (Hind Siliguri for bn, Inter for latin, `font-display: swap`, subset).
   Glass only on floating chrome (bottom nav, pay sheet header), with solid fallback on cheap Android.

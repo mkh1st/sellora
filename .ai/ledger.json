@@ -1,17 +1,16 @@
 {
   "project": "Sellora",
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
-  "current_phase": "P0",
+  "current_phase": "P1",
   "current_task": {
-    "id": "P0-S07",
-    "title": "PWA: manifest, icons, service worker (app shell)",
-    "details": "The app is installable and opens instantly from cache; API calls are never cached.",
-    "next_action": "Do step P0-S07 — start with: public/manifest.webmanifest (name from Q1, start_url /, display standalone, theme colour from tokens, maskable icons)",
+    "id": "P1-S01",
+    "title": "Tenants: create with subdomain + first shop admin, edit, suspend",
+    "details": "The super admin, on the admin host only, can create a shop (name, subdomain, plan, end date, first shop_admin login + password), list/search shops, edit and suspend/activate them.",
+    "next_action": "Do step P1-S01 — start with: routes/admin/tenants.ts: GET list (search, status, expiring), POST create (tenant + shop_admin in one batch), PATCH edit, POST suspend/activate",
     "files": [
-      "public/manifest.webmanifest",
-      "public/sw.js",
-      "public/icons/*",
-      "src/client/main.tsx"
+      "src/worker/routes/admin/*.ts",
+      "src/client/pages/admin/*",
+      "tests/worker/admin-tenants.test.ts"
     ],
     "notes": []
   },
@@ -590,9 +589,9 @@
       "id": "P0-S07",
       "phase": "P0",
       "title": "PWA: manifest, icons, service worker (app shell)",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P0-S06"
       ],
@@ -624,15 +623,18 @@
         "npm run build",
         "manual: DevTools Application tab"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-01T17:58:32Z",
+      "notes": [
+        "2026-12-01T17:56:26Z — started",
+        "2026-12-01T17:58:32Z — Installable Sellora manifest and maskable icons, production public shell precache, network-only API and R2 paths, and explicit service-worker update. Independent review fixed old-tab lazy chunk continuity by retaining one prior public asset cache. Tests: Chromium production PWA 4/4 and integrated journey/auth/subscription/shell 22/22 at 375x812 and 1280x800; npm check TypeScript and 62/62 Workerd; client JS 18,865 and CSS 3,870 gzip bytes. Android emulator WebView offline shell and failed offline auth passed. Installability measured with Chromium DevTools native checks because Lighthouse unavailable; Android Chrome installation not verified. Security gate: 1-9 no domain data or business paths changed, private requests remain uncached and auth tests pass; 10 same-origin public assets only, existing CSP with worker files set no-cache. CR-008 future identity-scoped drafts and checkout retry remain open."
+      ]
     },
     {
       "id": "P1-S01",
       "phase": "P1",
       "title": "Tenants: create with subdomain + first shop admin, edit, suspend",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P0-S05",
@@ -1739,6 +1741,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-01T17:56:17Z",
-  "last_full_progress_save": "2026-12-01T17:56:17Z"
+  "last_saved": "2026-12-01T17:58:32Z",
+  "last_full_progress_save": "2026-12-01T17:58:32Z"
 }

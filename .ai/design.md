@@ -27,3 +27,9 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 - Tailwind tokens define light ground `#f4f6f2`, dark ground `#101813`, fern `#176745`, radius 14/20 px and semantic state colors. Inter and Hind Siliguri are preferred when installed. The system font stack serves as the fallback without a network request.
 - Mobile navigation uses an elevated Sell icon and one sliding pill. Desktop uses the same links in a sidebar. Sheets use native dialog focus handling. CSS motion runs for 180 ms and becomes instant when reduced motion is requested.
 - That direction incorporates the useful reference patterns here so contributors can work without the home-directory reference file.
+
+## 2026-12-01 — P0-S07 install and updates
+
+- The standalone Sellora manifest uses the shell's light ground and a maskable fern storefront icon.
+- The update notice appears below the top bar. Reload requires an explicit button press. Other tabs retain access to public chunks from the preceding build.
+- Offline reload restores the public shell and shows the existing connection failure state until the app can verify the session.

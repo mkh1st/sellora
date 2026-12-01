@@ -199,3 +199,26 @@ P0-S06 responsive Sellora shell verified: Chromium shell 10/10 and integration 2
 - `review_report.md`
 
 ---
+
+## 2026-12-01 17:58 UTC — Phase P1: Tenants: create with subdomain + first shop admin, edit, suspend
+
+**Status**: 🔄 in progress
+**Next action**: Do step P1-S01 — start with: routes/admin/tenants.ts: GET list (search, status, expiring), POST create (tenant + shop_admin in one batch), PATCH edit, POST suspend/activate
+
+### Notes
+P0-S07 PWA verified: Chromium native installability with zero reported issues, offline shell with network-only API and R2, and explicit update with second-tab continuity. Targeted Chromium 4/4, integrated Chromium 22/22 and full Workerd 62/62. Android WebView emulator offline reload passed; Android Chrome install remains unverified. Final gzip JS 18.87 kB, CSS 3.87 kB. Next P1-S01 tenant management.
+
+### Files changed
+- `public/manifest.webmanifest`
+- `public/icons`
+- `public/sw.js`
+- `public/_headers`
+- `vite.config.ts`
+- `index.html`
+- `src/client/components/pwa-update.tsx`
+- `src/client/main.tsx`
+- `playwright.pwa.config.ts`
+- `tests/pwa`
+- `review_report.md`
+
+---

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { ErrorBoundary, lazy, LocationProvider } from 'preact-iso'
 import { Moon, Store, Sun } from 'lucide-preact'
 import { Button, StatusMessage } from './components/ui'
+import { PwaUpdate } from './components/pwa-update'
 import { api, ApiError } from './lib/api'
 import { copy, dark, toggleLanguage, toggleTheme } from './lib/i18n'
 import { clearSession, tenant, user } from './lib/store'
@@ -86,6 +87,7 @@ function App() {
         <Button class="quiet theme" onClick={toggleTheme} aria-label={dark.value ? text.light : text.dark}><ThemeIcon size={18} aria-hidden="true" /></Button>
       </div>
     </header>
+    <PwaUpdate message={text.updateAvailable} reload={text.reloadApp} />
     {currentUser ? <Workspace user={currentUser} signOut={signOut} busy={signingOut} error={logoutError} /> :
       <main class="access">
         {state === 'loading' && <div class="loading"><StatusMessage /></div>}

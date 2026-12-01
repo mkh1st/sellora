@@ -100,8 +100,7 @@ await db.batch([stockGuard, ...otherGuards, ...statements])
 - Forms: native inputs (`inputmode="decimal"`, `type="date"`, `enterkeyhint`), validated with the shared valibot schema, errors under the field.
 - Text: every visible string through `t('key')` (`i18n/en.ts`, `i18n/bn.ts`). Numbers keep Latin digits unless the user decides otherwise.
 - Components first: reuse `components/*` (Button, Field, Sheet, ListRow, Money, NumberPad, Empty, Toast, ConfirmSheet). New look → note it in `.ai/design.md`.
-- Catalog cache: `GET /api/pos/catalog` returns all active variants (id, name, barcode, price, cost*, stock, unit) + `version`;
-  stored in `localStorage`; refetch when the server `version` (max `updated_at`) changes. `ponytail:` in-memory filter is fine to ~10k variants.
+- Catalog cache: keep authorized catalog fields in memory per session. Refetch on a monotonic revision change or after a bounded freshness window, per CR-008. Never persist catalog cost, customer details or auth responses in browser storage.
 - Barcode: `BarcodeDetector` when available (Chrome Android), else typed input; USB/Bluetooth scanners type into the focused search field + Enter.
 - Print: `/print/:invoiceId` route with print CSS per `receipt_size`; call `window.print()` after render.
 
