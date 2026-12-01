@@ -1,7 +1,7 @@
 import { exports } from 'cloudflare:workers'
 import { expect, it } from 'vitest'
 
-it.each(['localhost', 'demo.localhost'])('serves health on %s', async (host) => {
+it.each(['localhost', 'app.localhost', 'admin.localhost'])('serves health on %s', async (host) => {
   const response = await exports.default.fetch(`http://${host}/api/health`)
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual({ ok: true })
@@ -12,7 +12,7 @@ it.each(['localhost', 'demo.localhost'])('serves health on %s', async (host) => 
 })
 
 it('returns a JSON 404 without falling back to the SPA', async () => {
-  const response = await exports.default.fetch('http://demo.localhost/api/missing')
+  const response = await exports.default.fetch('http://localhost/api/missing')
   expect(response.status).toBe(404)
   expect(await response.json()).toEqual({ error: 'NOT_FOUND', message: 'Not found' })
 })

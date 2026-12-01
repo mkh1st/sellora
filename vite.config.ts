@@ -7,6 +7,6 @@ export default defineConfig({
   plugins: [
     preact(),
     tailwindcss(),
-    cloudflare({ persistState: process.env.E2E !== '1' }),
+    cloudflare({ persistState: process.env.E2E_D1_PATH ? { path: process.env.E2E_D1_PATH } : true }),
   ],
 })

@@ -7,8 +7,8 @@ export default defineConfig({
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
   ],
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 5174',
+    command: 'node tests/e2e/serve.mjs',
     url: 'http://127.0.0.1:5174/',
-    env: { E2E: '1' },
+    timeout: 120_000,
   },
 })

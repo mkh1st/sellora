@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 import type { App } from './env'
+import { resolveHost } from './middleware/host'
+import { resolveTenant } from './middleware/tenant'
 
 const app = new Hono<App>()
 
@@ -11,7 +13,8 @@ app.use('*', async (c, next) => {
   await next()
 })
 
-app.get('/api/health', (c) => c.json({ ok: true }))
+app.use('/api/*', resolveHost, resolveTenant)
+app.get('/api/health', (c) => c.json(c.var.tenant ? { ok: true, tenant: c.var.tenant.subdomain } : { ok: true }))
 app.notFound((c) => c.json({ error: 'NOT_FOUND', message: 'Not found' }, 404))
 app.onError((_error, c) => c.json({ error: 'INTERNAL_ERROR', message: 'Internal server error' }, 500))
 

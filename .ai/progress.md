@@ -99,3 +99,27 @@ P0-S02: local STRICT baseline with composite tenant/type foreign keys, platform 
 - `tests/worker/seed.test.ts`
 
 ---
+
+## 2026-12-01 09:03 UTC — Phase P0: Auth: PBKDF2, sessions, login/logout/me, rate limit, role guard
+
+**Status**: 🔄 in progress
+**Next action**: Do step P0-S04 — start with: lib/password.ts (hash/verify PBKDF2 100k, timingSafeEqual) with tests
+
+### Notes
+P0-S03: classify configured host authority, ignore forwarded host and tenant hints, look up tenant by indexed subdomain, set host/tenant context, and return only the public slug on tenant health. Unknown tenants get JSON 404 while SPA navigation works. Loopback is accepted only in local config. Workerd host tests 19/19, including two tenants and six route tests observed failing before middleware. TypeScript and parallel/serial suites 46/46 each. Chromium T4 6/6 (375x812 and 1280x800) on fresh migrated and seeded D1. Increased Playwright boot timeout to include local schema setup after initial timeout. Build 5.03 kB JS and 2.43 kB CSS gzip. Gate 1 indexed host lookup and hints ignored; 2 public health only; 3–8 no writes, money, sessions or passwords in this step; 9–10 explicit public projection, generic errors and existing headers verified. Production ingress and authenticated tenant binding remain future checks. Browser run keeps disposable state under ignored .wrangler.
+
+### Files changed
+- `.ai/ledger.json`
+- `.ai/plan.md`
+- `playwright.config.ts`
+- `src/worker/env.ts`
+- `src/worker/index.ts`
+- `tests/e2e/journey.spec.ts`
+- `tests/worker/health.test.ts`
+- `vite.config.ts`
+- `src/worker/middleware/host.ts`
+- `src/worker/middleware/tenant.ts`
+- `tests/e2e/serve.mjs`
+- `tests/worker/host.test.ts`
+
+---

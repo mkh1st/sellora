@@ -97,7 +97,7 @@ created at run time, so the Android app cannot list every `<sub>.<root>`. The ap
 (`app.<root>`) and the tenant is taken from the session.
 
 Middleware order (Hono): `host` → `auth` → `tenant` → `guard(perm)` → route.
-1. `host` parses `Host` (prod root from `env.ROOT_DOMAIN`; dev: `*.localhost`, e.g. `demo.localhost:5173`).
+1. `host` parses the API request authority against `env.ROOT_DOMAIN`. Local config accepts `*.localhost` and loopback. Production config accepts only its own namespace. Unknown tenant names receive a JSON 404 and can still load the SPA. The health route returns only the resolved public subdomain on a tenant host.
 2. `auth` reads cookie `sid`, hashes it (SHA-256), loads `sessions ⨝ users ⨝ tenants` in **one** query.
 3. `tenant` decides `tenantId`:
    - tenant host → tenant by subdomain; if a session exists its `tenant_id` **must equal** it, else 401 (no cross-shop cookie reuse).
@@ -243,7 +243,7 @@ Read `C:\Users\Laptop Point\.claude\design-references.md` before UI work; design
 
 The journey test (T4) grows with each phase: super admin creates shop → shop admin logs in → catalog → product →
 purchase → sale with due → due collection → expense → void → reports totals equal hand-calculated values.
-Tests use local D1 only. Playwright starts a dedicated Vite server with persistence disabled.
+Tests use local D1 only. Each Playwright run starts Vite with a fresh migrated and seeded database under the ignored `.wrangler/` directory.
 
 ---
 
