@@ -35,7 +35,7 @@ One Cloudflare Worker: **Hono** API + **Vite**-built **Preact** SPA (Workers Sta
 ## Hard rules
 - Every tenant query uses `c.var.tenantId` — never a tenant id from the client. Super-admin routes only on the admin host.
 - Money = integer paisa; qty = integer thousandths (q3); dates = unix `created_at` + tenant-local `biz_date`.
-- One `DB.batch()` per business action; guarded updates for stock/void/counters; `client_ref` idempotency on invoices.
+- One `DB.batch()` per business action, with rejecting transaction-time guards and durable replay records as defined in plan §6.
 - Never hard-delete history rows (soft `is_active=0`); voids with reason + audit log.
 - Server recomputes all totals; permissions checked server-side (plan §7), fail closed.
 - Bundle budget: first-load JS ≤ 60 KB gz, CSS ≤ 15 KB gz. No new dependency without a ledger note saying why.

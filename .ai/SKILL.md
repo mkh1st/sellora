@@ -18,6 +18,7 @@ npx playwright test tests/e2e/journey.spec.ts   # T4
 npm run build                # vite build (prints gzip sizes — check the budget)
 ```
 Never add `--remote`. Deploy (`wrangler deploy`) only after the user says yes.
+Run the seed once per disposable local database. The accounts in `scripts/seed.sql` are development fixtures.
 
 ## 2. Worker conventions
 - Types: `src/worker/env.ts` → `type App = { Bindings: { DB: D1Database; ROOT_DOMAIN: string }; Variables: { user: SessionUser | null; tenantId: number | null; tenant: TenantRow | null } }`.
@@ -60,16 +61,13 @@ expenses.post('/', can('expense.add'), vValidator('json', ExpenseIn), async (c) 
 ## 3. Tenant scoping (the rule that must never break)
 - `tenant_id = ?1` is in **every** SELECT/UPDATE/DELETE on a tenant table, bound from `c.var.tenantId`.
 - When an id comes from the client (variant_id, party_id, category_id…), prove it belongs to the tenant *in the same SQL*
-  (`WHERE id = ? AND tenant_id = ?`) or by a pre-check that 404s. Foreign keys do not check the tenant.
+  (`WHERE id = ? AND tenant_id = ?`) or by a pre-check that 404s. Composite foreign keys protect stored references.
 - A test in `tests/worker/scoping.test.ts` greps `src/worker/routes/*.ts` SQL strings for tenant tables without `tenant_id` — keep it green.
 - Each feature gets a cross-tenant test: tenant B's user/id must get 404 on tenant A's data.
 
 ## 4. Money, quantity, dates
 ```ts
-// src/shared/num.ts
-export const toMinor = (taka: number) => Math.round(taka * 100)
-export const toQ3 = (q: number) => Math.round(q * 1000)
-export const lineTotal = (q3: number, price: number) => Math.round((q3 * price) / 1000)
+// Display formatting only. Conversion and valuation follow plan §§5–6.
 export const fmtMoney = (m: number, cur = '৳') => cur + (m / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 ```
 - API in and out uses integers (minor units, q3). Only the UI converts.
@@ -77,26 +75,17 @@ export const fmtMoney = (m: number, cur = '৳') => cur + (m / 100).toLocaleStri
 
 ## 5. Atomic business writes (D1 batch)
 ```ts
-const stmts = [
-  db.prepare(`UPDATE tenants SET next_sale_no = next_sale_no + 1 WHERE id = ?1`).bind(t),
-  db.prepare(`INSERT INTO invoices (tenant_id, type, invoice_no, party_id, subtotal, discount, total, paid, due,
-               payment_method, client_ref, biz_date, created_by)
-              VALUES (?1, 'sale', (SELECT next_sale_no - 1 FROM tenants WHERE id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`)
-    .bind(t, partyId, subtotal, discount, total, paid, due, method, clientRef, day, u.id),
-  ...lines.flatMap((l) => [
-    db.prepare(`INSERT INTO invoice_items (tenant_id, invoice_id, variant_id, name, qty, unit_price, cost_price, total)
-                VALUES (?1, (SELECT id FROM invoices WHERE tenant_id = ?1 AND client_ref = ?2), ?3, ?4, ?5, ?6, ?7, ?8)`)
-      .bind(t, clientRef, l.variantId, l.name, l.qty, l.price, l.cost, l.total),
-    db.prepare(`UPDATE product_variants SET stock = stock - ?1, updated_at = unixepoch() WHERE id = ?2 AND tenant_id = ?3`)
-      .bind(l.qty, l.variantId, t),
-    // + stock_movements row, party due, audit rows …
-  ]),
-]
-await db.batch(stmts)   // one transaction: all or nothing
+const stockGuard = db.prepare(`
+  INSERT INTO rejected_business_actions(reason)
+  SELECT 'stock changed'
+  WHERE NOT EXISTS (
+    SELECT 1 FROM product_variants
+    WHERE tenant_id = ? AND id = ? AND stock = ? AND stock_value IS ? AND is_active = 1
+  )`).bind(tenantId, variantId, expectedStock, expectedValue)
+await db.batch([stockGuard, ...otherGuards, ...statements])
 ```
-- Read + validate **before** the batch (variants exist in this tenant, prices, stock when negative stock is off).
-- Idempotency: before building the batch, `SELECT id FROM invoices WHERE tenant_id=? AND client_ref=?` → return it if found;
-  the unique index catches the race (catch `UNIQUE constraint failed: invoices.tenant_id, invoices.client_ref` → re-select and return).
+- Validate input and precompute before the batch. Recheck mutable prerequisites in it, including auth and tenant state.
+- Use the replay scope, request fingerprint and persisted result in plan §6. Keep the replay record in the same batch.
 - Server recomputes `subtotal/total/due` from lines; reject if the client's numbers differ.
 
 ## 6. Auth pieces
@@ -118,7 +107,7 @@ await db.batch(stmts)   // one transaction: all or nothing
 
 ## 8. Tests
 - Worker tests: `tests/worker/*.test.ts` with `exports.default.fetch('http://demo.localhost/api/...')` from `cloudflare:workers`.
-  Starting in P0-S02, apply migrations in `tests/setup.ts` via `applyD1Migrations(env.DB, env.TEST_MIGRATIONS)`.
+  `tests/setup.ts` applies the real migrations to each local database via `applyD1Migrations`.
 - Every money/stock feature: happy path, refused path (DB unchanged — compare row counts/sums), cross-tenant 404, permission 403, replay (same `client_ref`).
 - Regression tests must fail before the fix. Mutation-check security tests (break the guard → red → restore).
 - E2E journey: `tests/e2e/journey.spec.ts`, asserts persisted totals via API after UI actions; viewport 375×812 and 1280×800.

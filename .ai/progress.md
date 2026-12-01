@@ -74,3 +74,28 @@ P0-S01: Vite serves Preact SPA and Hono health/JSON 404 on workerd with local-on
 - `wrangler.jsonc`
 
 ---
+
+## 2026-12-01 00:21 UTC — Phase P0: Host parsing + tenant detection middleware
+
+**Status**: 🔄 in progress
+**Next action**: Do step P0-S03 — start with: src/worker/middleware/host.ts: parse Host against ROOT_DOMAIN (prod) and *.localhost (dev); lower-case; strip port; reserved list from plan §4
+
+### Notes
+P0-S02: local STRICT baseline with composite tenant/type foreign keys, platform scope, invoice/unit/value checks, rejecting D1 batch preconditions, scoped replay, due allocations/reversals and expense corrections. Plan §§5–6 and SKILL §5 now define exact decimals, extended value, conservative void eligibility and transaction-time checks. The isolated Wrangler migration and seed passed (47 and 6 commands, 4 fixture accounts, foreign_key_check empty, 3000 q3 and 100 paisa opening value). T1 targeted tests 21/21; T2/T3 parallel and T5 serial 26/26 each, TypeScript and build green (5.03 kB JS and 2.43 kB CSS gzip). Draft reproduced cross-tenant and unsafe money writes. Seven checks rejected a disposable mutation (invoice totals, due party, invoice replay, platform login and barcode uniqueness, quantity conversion and rollback guard); unchanged baseline passed. Workerd tested simultaneous sale, payment, void and last-admin changes, mid-batch failure and duplicate replay. T4 Chromium 4/4 on both hosts at 375x812 and 1280x800; seeded Vite/Chromium also read migration count, demo tenant, accounts and exact opening stock through the local explorer at both widths. Security gate 1 schema/fixture isolation verified, 2 public health only so business permissions await routes, 3 strict DB checks and rollback verified with API parsing pending, 4 exact schema arithmetic and snapshots verified with feature valuation tests pending, 5 race guard verified, 6 replay scope and rollback verified with HTTP actor/hash checks pending, 7 session scope verified with cookie lifecycle pending, 8 fixture PBKDF2 independently derived with real login/rate limits pending, 9–10 existing responses and headers unchanged and browser smoke passes. CR-002–005 accepted with remaining route, full valuation, receipt and retry verification listed in the ledger. No production data or deployment.
+
+### Files changed
+- `.ai/SKILL.md`
+- `.ai/context.md`
+- `.ai/ledger.json`
+- `.ai/plan.md`
+- `tsconfig.json`
+- `vitest.config.ts`
+- `migrations/0001_init.sql`
+- `scripts/hash.mjs`
+- `scripts/seed.sql`
+- `tests/setup.ts`
+- `tests/worker/atomic.test.ts`
+- `tests/worker/schema.test.ts`
+- `tests/worker/seed.test.ts`
+
+---

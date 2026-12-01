@@ -116,256 +116,48 @@ domains* do not accept wildcards; *routes* do).
 
 ## §5 Data rules (apply to every table and query)
 
-- **Money** = INTEGER minor units (paisa). `৳ 125.50` → `12550`. Never REAL for money.
-- **Quantity** = INTEGER thousandths (`q3`). `2.5 kg` → `2500`, `3 pcs` → `3000`. Grocery (kg), pipe (feet) need decimals.
-  Helpers in `src/shared/num.ts`: `toMinor/fromMinor`, `toQ3/fromQ3`, `lineTotal(q3, price) = round(q3*price/1000)`.
-- **IDs** = `INTEGER PRIMARY KEY` (smallest, fastest in D1). Never expose sequential ids across tenants without the tenant filter.
-- **Time** = `created_at INTEGER` (unix seconds, UTC) + `biz_date TEXT 'YYYY-MM-DD'` in the **tenant's timezone**
-  (default `Asia/Dhaka`) on every money/stock row. Reports group by `biz_date` — fast index, no timezone math in SQL.
-- **Atomic writes** = one `DB.batch([...])` per business action (D1 batch is a single transaction; D1 has no
-  interactive BEGIN/COMMIT). Read first, validate, then one batch. Use guarded `UPDATE … WHERE … ` + `changes` checks or
-  sub-selects so the batch is safe under concurrency.
-- **Never hard-delete** rows referenced by money/stock history: products, variants, parties, users → `is_active = 0`.
-  Catalog items: delete only when unused, else 409.
-- **Unique + NULL**: SQLite treats NULLs as distinct in unique indexes → use `IFNULL(col, 0)` expression indexes
-  (users, catalog_items).
-- **Idempotency**: sales and purchases carry `client_ref` (uuid made by the client per checkout); unique per tenant.
-  A retried checkout returns the first invoice instead of creating a second one.
-- **Audit**: price change at POS, void, stock adjustment, due payment edit/void, role change, subscription change →
-  `audit_logs` row (who, when, entity, old → new, reason) in the same batch.
+- **Money** is integer paisa. **Quantity** is integer thousandths (q3). Parse trimmed decimal digit strings with up to 2 places for money and 3 for quantity/conversion. Reject excess precision, exponents and out-of-range values. Validate integer API fields and their signs on the server.
+- **Bounds.** Entered line quantity, unit rate and unit price are capped at 10⁹ integer units. Line totals, balances, normalized quantities and variant stock/value are bounded to 10¹² in magnitude. Use BigInt or SQL integer arithmetic with proven bounds for intermediates. Convert to JS Number after checking the result. Reject out-of-range writes and bound report aggregates separately.
+- **IDs** are integer primary keys. **Time** is UTC Unix seconds for timestamps and ISO calendar dates for the tenant's business day (default Asia/Dhaka).
+- **Atomic writes.** A preliminary read can prepare calculations and validation errors. Recheck every mutable precondition inside the same D1 batch that posts the write. Use the rejecting statement in §6 before dependent writes. Check current tenant access, actor activity and role, referenced rows, stock, valuation, outstanding balances and reversal status as applicable.
+- **History.** Archive products, variants, parties and users with `is_active = 0`. Exclude inactive rows from new operations and keep their history readable. Catalog references can be deleted only when unused.
+- **Audit.** Record attributable price overrides, voids, corrections, subscription changes, stock adjustments and role changes in the action batch. Keep money and stock records independently traceable.
 
 ---
 
-## §6 Database schema (migration `0001_init.sql` — draft, P0-S02 finalises)
+## §6 Database schema (migration `0001_init.sql`)
 
-Improvements over the first concept (kept the user's tables, names and meaning):
-`stock_adjustments` became **`stock_movements`** (every stock change: opening, purchase, sale, damage, loss, manual,
-void → full stock history and an adjustment is just a row); variants got **barcode** and per-variant **low_stock**;
-invoices got **status/void**, **client_ref**, **biz_date**, a free-text line for **instant sale**; added **sessions**,
-**subscription_payments**, **audit_logs**, **login_attempts**; `catalog_items` got `attribute_value` + `parent_id`;
-money/qty as integers; invoice numbers from per-tenant counters.
+[`migrations/0001_init.sql`](../migrations/0001_init.sql) defines the baseline. It uses STRICT tables and tenant-first composite foreign keys. Generated discriminators enforce typed catalog and party references and keep invoice and reversal types consistent.
+
+- Tenant-owned records reference same-tenant actors. Sessions match their user's scope, including platform scope 0 (a NULL tenant). Subscription payments and renewal replay records require a platform actor. Log platform actions with a NULL tenant and identify any affected tenant in the audit entity. Verify tenant predicates, permissions and explicit response fields with two-tenant tests when each route is added.
+- A product has one variant per trimmed, case-insensitive name. `Default` is reserved for the default variant. Archived identities and barcodes stay reserved and can be reactivated. Variants stay with their original product. A stock movement or invoice line locks the product's base-unit reference. Use a new product identity for a base-unit change after that point. Lines snapshot unit labels across subsequent renames. P3 must reject duplicate generated attribute combinations.
+- Each stock movement records signed base q3 and a signed value delta in paisa, with NULL for an unknown value. Aggregate repeated variant quantities before checking and moving stock. Each invoice line retains entered quantity, unit label, conversion, base quantity and label, entered price, gross total, discount and exact extended cost. A NULL cost means unknown, including custom sale lines. Zero means known zero.
+
+### Transaction-time guard and durable replay
 
 ```sql
--- SaaS & users -----------------------------------------------------------
-CREATE TABLE tenants (
-  id INTEGER PRIMARY KEY,
-  shop_name TEXT NOT NULL,
-  subdomain TEXT NOT NULL UNIQUE,                 -- lower-case, validated, not reserved
-  logo TEXT,                                      -- small WebP data URL ≤ 40 KB (client resizes to 256 px); R2 later
-  address TEXT, mobile TEXT,
-  receipt_size TEXT NOT NULL DEFAULT '80mm' CHECK (receipt_size IN ('58mm','80mm','A4')),
-  invoice_template TEXT NOT NULL DEFAULT 'classic' CHECK (invoice_template IN ('classic','compact','detailed')),
-  invoice_prefix TEXT NOT NULL DEFAULT 'INV',
-  invoice_footer TEXT,
-  currency TEXT NOT NULL DEFAULT 'BDT',
-  timezone TEXT NOT NULL DEFAULT 'Asia/Dhaka',
-  locale TEXT NOT NULL DEFAULT 'bn' CHECK (locale IN ('bn','en')),
-  allow_negative_stock INTEGER NOT NULL DEFAULT 1,  -- Q3
-  plan_type TEXT NOT NULL DEFAULT 'monthly' CHECK (plan_type IN ('monthly','yearly')),
-  subscription_end TEXT NOT NULL,                 -- 'YYYY-MM-DD' inclusive
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
-  next_sale_no INTEGER NOT NULL DEFAULT 1,
-  next_purchase_no INTEGER NOT NULL DEFAULT 1,
-  created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-
-CREATE TABLE subscription_payments (
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER NOT NULL REFERENCES tenants(id),
-  plan_type TEXT NOT NULL CHECK (plan_type IN ('monthly','yearly')),
-  amount INTEGER NOT NULL DEFAULT 0,              -- minor units, informational
-  period_start TEXT NOT NULL, period_end TEXT NOT NULL,
-  note TEXT, created_by INTEGER NOT NULL REFERENCES users(id),
-  created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE INDEX subpay_tenant ON subscription_payments(tenant_id, id);
-
-CREATE TABLE users (
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER REFERENCES tenants(id),       -- NULL only for super_admin
-  name TEXT NOT NULL,
-  login TEXT NOT NULL,                            -- mobile or email, normalised lower-case
-  password_hash TEXT NOT NULL,                    -- pbkdf2$sha256$100000$salt$hash
-  role TEXT NOT NULL CHECK (role IN ('super_admin','shop_admin','manager','salesman')),
-  is_active INTEGER NOT NULL DEFAULT 1,
-  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-  CHECK ((role = 'super_admin') = (tenant_id IS NULL))
-);
-CREATE UNIQUE INDEX users_login ON users(IFNULL(tenant_id, 0), login);
-
-CREATE TABLE sessions (
-  id TEXT PRIMARY KEY,                            -- SHA-256 hex of the random token; raw token only in the cookie
-  user_id INTEGER NOT NULL REFERENCES users(id),
-  tenant_id INTEGER REFERENCES tenants(id),
-  expires_at INTEGER NOT NULL,
-  created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE INDEX sessions_user ON sessions(user_id);
-
-CREATE TABLE login_attempts (                     -- brute-force limit: key = ip|login
-  key TEXT PRIMARY KEY, count INTEGER NOT NULL, window_start INTEGER NOT NULL
-);
-
--- Catalog & inventory ----------------------------------------------------
-CREATE TABLE catalog_items (
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER NOT NULL REFERENCES tenants(id),
-  type TEXT NOT NULL CHECK (type IN ('category','brand','unit','attribute','attribute_value')),
-  parent_id INTEGER REFERENCES catalog_items(id), -- attribute_value → its attribute
-  name TEXT NOT NULL
-);
-CREATE UNIQUE INDEX catalog_unique ON catalog_items(tenant_id, type, IFNULL(parent_id, 0), name COLLATE NOCASE);
-
-CREATE TABLE products (
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER NOT NULL REFERENCES tenants(id),
-  name TEXT NOT NULL,
-  category_id INTEGER REFERENCES catalog_items(id),
-  brand_id INTEGER REFERENCES catalog_items(id),
-  sale_unit_id INTEGER REFERENCES catalog_items(id),
-  purchase_unit_id INTEGER REFERENCES catalog_items(id),
-  unit_rate INTEGER NOT NULL DEFAULT 1000,        -- q3: sale units per purchase unit (1 box = 10 pcs → 10000)
-  is_active INTEGER NOT NULL DEFAULT 1,
-  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-  updated_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE INDEX products_tenant_name ON products(tenant_id, is_active, name);
-
-CREATE TABLE product_variants (                   -- stock & prices live here; 'Default' when no variants
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER NOT NULL REFERENCES tenants(id),
-  product_id INTEGER NOT NULL REFERENCES products(id),
-  name TEXT NOT NULL DEFAULT 'Default',           -- '500g', '1 Inch', 'Red'
-  barcode TEXT,
-  purchase_price INTEGER NOT NULL DEFAULT 0,      -- cost per SALE unit (minor units), see Q2
-  sale_price INTEGER NOT NULL DEFAULT 0,
-  stock INTEGER NOT NULL DEFAULT 0,               -- q3, in sale units
-  low_stock INTEGER NOT NULL DEFAULT 0,           -- q3 alert level
-  is_active INTEGER NOT NULL DEFAULT 1,
-  updated_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE INDEX variants_product ON product_variants(tenant_id, product_id);
-CREATE UNIQUE INDEX variants_barcode ON product_variants(tenant_id, barcode) WHERE barcode IS NOT NULL;
-
--- Parties ----------------------------------------------------------------
-CREATE TABLE parties (
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER NOT NULL REFERENCES tenants(id),
-  type TEXT NOT NULL CHECK (type IN ('customer','supplier')),
-  customer_category TEXT CHECK (customer_category IN ('b2c','b2b')),  -- NULL for suppliers
-  name TEXT NOT NULL, mobile TEXT, address TEXT,
-  due INTEGER NOT NULL DEFAULT 0,                 -- customer: owes the shop; supplier: shop owes them (minor units)
-  is_active INTEGER NOT NULL DEFAULT 1,
-  created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE INDEX parties_tenant ON parties(tenant_id, type, is_active, name);
-CREATE INDEX parties_mobile ON parties(tenant_id, mobile);
-
--- Sales, purchases, stock, dues, expenses --------------------------------
-CREATE TABLE invoices (
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER NOT NULL REFERENCES tenants(id),
-  type TEXT NOT NULL CHECK (type IN ('sale','purchase')),
-  invoice_no INTEGER NOT NULL,                    -- from tenants.next_sale_no / next_purchase_no
-  party_id INTEGER REFERENCES parties(id),        -- NULL = walk-in customer / no supplier
-  subtotal INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0,
-  total INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0,
-  payment_method TEXT CHECK (payment_method IN ('cash','digital')),  -- NULL when paid = 0
-  status TEXT NOT NULL DEFAULT 'done' CHECK (status IN ('done','void')),
-  note TEXT,
-  client_ref TEXT NOT NULL,                       -- idempotency key from the client
-  biz_date TEXT NOT NULL,
-  created_by INTEGER NOT NULL REFERENCES users(id),
-  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-  voided_by INTEGER REFERENCES users(id), voided_at INTEGER, void_reason TEXT,
-  CHECK (due = 0 OR party_id IS NOT NULL),        -- a due needs a known party
-  CHECK (total = subtotal - discount AND total = paid + due)
-);
-CREATE UNIQUE INDEX invoices_no ON invoices(tenant_id, type, invoice_no);
-CREATE UNIQUE INDEX invoices_ref ON invoices(tenant_id, client_ref);
-CREATE INDEX invoices_day ON invoices(tenant_id, type, biz_date);
-CREATE INDEX invoices_party ON invoices(tenant_id, party_id);
-
-CREATE TABLE invoice_items (
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER NOT NULL REFERENCES tenants(id),
-  invoice_id INTEGER NOT NULL REFERENCES invoices(id),
-  variant_id INTEGER REFERENCES product_variants(id), -- NULL = instant sale line (no stock)
-  name TEXT NOT NULL,                             -- snapshot "Product — Variant" or free text
-  qty INTEGER NOT NULL,                           -- q3, sale units (purchase: converted to sale units)
-  unit_price INTEGER NOT NULL,                    -- price actually charged / paid (POS override kept)
-  cost_price INTEGER NOT NULL DEFAULT 0,          -- cost per unit at that moment → exact profit
-  total INTEGER NOT NULL
-);
-CREATE INDEX items_invoice ON invoice_items(tenant_id, invoice_id);
-CREATE INDEX items_variant ON invoice_items(tenant_id, variant_id);
-
-CREATE TABLE stock_movements (
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER NOT NULL REFERENCES tenants(id),
-  variant_id INTEGER NOT NULL REFERENCES product_variants(id),
-  type TEXT NOT NULL CHECK (type IN ('opening','purchase','sale','damage','loss','manual_add','manual_remove','void')),
-  qty INTEGER NOT NULL,                           -- q3, signed (+ in, − out)
-  unit_cost INTEGER NOT NULL DEFAULT 0,           -- for loss valuation
-  invoice_id INTEGER REFERENCES invoices(id),
-  note TEXT,
-  biz_date TEXT NOT NULL,
-  created_by INTEGER NOT NULL REFERENCES users(id),
-  created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE INDEX moves_variant ON stock_movements(tenant_id, variant_id, id);
-CREATE INDEX moves_day ON stock_movements(tenant_id, biz_date, type);
-
-CREATE TABLE due_transactions (                   -- due collection (in) / supplier payment (out)
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER NOT NULL REFERENCES tenants(id),
-  party_id INTEGER NOT NULL REFERENCES parties(id),
-  direction TEXT NOT NULL CHECK (direction IN ('in','out')),
-  amount INTEGER NOT NULL CHECK (amount > 0),
-  payment_method TEXT NOT NULL CHECK (payment_method IN ('cash','digital')),
-  note TEXT, biz_date TEXT NOT NULL,
-  created_by INTEGER NOT NULL REFERENCES users(id),
-  created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE INDEX duetx_party ON due_transactions(tenant_id, party_id, id);
-CREATE INDEX duetx_day ON due_transactions(tenant_id, biz_date);
-
-CREATE TABLE expenses (
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER NOT NULL REFERENCES tenants(id),
-  category TEXT NOT NULL DEFAULT 'General',       -- free text with suggestions (rent, salary, bills…)
-  title TEXT NOT NULL,
-  amount INTEGER NOT NULL CHECK (amount > 0),
-  payment_method TEXT NOT NULL DEFAULT 'cash' CHECK (payment_method IN ('cash','digital')),
-  biz_date TEXT NOT NULL, note TEXT,
-  created_by INTEGER NOT NULL REFERENCES users(id),
-  created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE INDEX expenses_day ON expenses(tenant_id, biz_date);
-
-CREATE TABLE audit_logs (
-  id INTEGER PRIMARY KEY,
-  tenant_id INTEGER REFERENCES tenants(id),       -- NULL for super-admin actions
-  user_id INTEGER NOT NULL REFERENCES users(id),
-  action TEXT NOT NULL,                           -- 'sale.price_override', 'sale.void', 'stock.adjust', …
-  entity TEXT NOT NULL, entity_id INTEGER,
-  data TEXT,                                      -- JSON {old, new, reason}
-  created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE INDEX audit_tenant ON audit_logs(tenant_id, id);
+INSERT INTO rejected_business_actions(reason)
+SELECT 'stale business state'
+WHERE (EXISTS (SELECT 1 FROM ... WHERE ...)) IS NOT TRUE;
 ```
 
-**Key write recipes** (each = one `DB.batch`):
-- *Sale*: `UPDATE tenants SET next_sale_no = next_sale_no + 1 WHERE id=?` → `INSERT invoices (..., invoice_no = (SELECT next_sale_no - 1 FROM tenants WHERE id=?))`
-  → items (`invoice_id = last_insert_rowid()` captured via `(SELECT id FROM invoices WHERE tenant_id=? AND client_ref=?)`)
-  → `UPDATE product_variants SET stock = stock - ? WHERE id=? AND tenant_id=?` (+ `AND stock >= ?` when negative stock is off; check `meta.changes`)
-  → `stock_movements` rows → `UPDATE parties SET due = due + ?` when due > 0 → audit rows for price overrides.
-- *Purchase*: same shape; stock `+ qty × unit_rate`; cost per sale unit = price ÷ unit_rate; variant `purchase_price` updated per Q2.
-- *Void sale*: guarded `UPDATE invoices SET status='void' … WHERE id=? AND tenant_id=? AND status='done'` first; reverse stock
-  (`void` movements), reverse party due, audit. If the guard changed 0 rows the batch must not apply the rest → do the
-  guarded update as a separate first statement and abort on `changes = 0` (accept the tiny race window, or use a
-  sub-select condition on every following statement: `WHERE EXISTS (SELECT 1 FROM invoices WHERE id=? AND voided_at = ?)`).
-- *Due payment*: `due_transactions` row + `UPDATE parties SET due = due ∓ amount`.
+A false or NULL predicate fails the named `business_precondition` constraint and D1 rolls back the batch. Check the values used in the calculation or calculate from current rows inside the batch. A zero-row UPDATE succeeds, so a check after the batch cannot protect dependent writes. Keep void status, reversals, counters and audit together. Use the invoice or operation key as its identity.
+
+For non-repeatable actions, insert an `operation_requests` record in the same batch as the result. Scope the key to the tenant, operation and stable client ref. Store the verified actor, hash of the canonical validated request (including the target and material fields) and result identity. On replay, check the actor, hash and current read permission before returning the original result. Return 409 for actor or payload mismatch. A concurrent duplicate key must roll back the losing batch and use the same replay checks. Invoices also keep unique client refs per tenant and unique numbers per tenant and invoice type. Clients retain the key across timeout/reload and check the outcome under the verified identity before changing an uncertain operation.
+
+### Quantity, valuation and voids
+
+- Require exact q3 conversion (`base_qty × 1000 = entered_qty × unit_rate`). Reject fractional q3 results. Round each gross line half-up from `entered_qty × unit_price ÷ 1000`, then sum. Apportion invoice discounts by gross line weight using floor shares. Assign remaining paisa in descending remainder order, with ties resolved in request line order. Inventory receives the net purchase cost. Last supplier price comes from the original purchase lines.
+- Q2 defaults to moving weighted average. Store pool q3 and total paisa on the variant. For a known positive pool, removal value is half-up `pool_value × removed_q3 ÷ pool_qty`. Take all remaining value on the final removal. Split exact aggregate cost across repeated sale lines by q3 using the remainder rule above. Opening and added stock accept an explicit total value when known. Unknown additions make the positive pool unknown until it runs out. Loss and damage use removal valuation.
+- Q3 allows negative stock with a shop override. Recheck it in the batch. An oversold line has unknown extended cost. Its movement can still record the value removed from a known positive pool. A zero pool has zero value and a negative pool has NULL value. When a purchase fills a deficit, split net cost between the filled quantity and positive remainder by q3 without rewriting historical COGS. Reports must show when COGS is incomplete.
+- For v1, inventory voids require the original invoice movement to be the latest on each affected variant and the prior balance to be reconstructible from a known movement delta and current known valuation. Refuse otherwise. Preserve original line costs and post opposing movements. Financial eligibility also applies below.
+- P5–P8 golden tests must cover three pieces at 100 paisa total (successive removals allocate 33, 34 and 33), fractional-q3 rejection, discount remainders, unknown versus zero, oversell and deficit recovery, and voids before and after stock is consumed.
+
+### Party dues and expense corrections
+
+- Customer invoices and opening entries increase receivable. Supplier invoices and opening entries increase payable. Active payments reduce the corresponding due. A payment allocates to same-party invoices or opening entries. Validate allocation sums, target balances and the aggregate balance inside the batch. Reconcile the cached balance from original invoices, openings, payments, reversals and invoice voids.
+- A payment reversal is a same-party record with the original amount and method, an explicit reason and one reversal per payment. Keep allocated rows for history and count them as outstanding again when the reversal posts. Restore the party's cached due in the same batch. An invoice with an initial payment or any settlement allocation is ineligible for void, including after a payment reversal. Refunds and advances require owner policy. An unpaid, unallocated invoice can be voided if its stock and due guards pass. Reprints preserve original snapshots and show when an invoice was voided.
+- For a same-day expense correction, void the original and insert a replacement referencing it in one batch. Earlier expenses can be voided with a reason. Before release, reports and statements must account for the business dates of voids and reversals.
 
 ---
 
@@ -429,8 +221,8 @@ Read `C:\Users\Laptop Point\.claude\design-references.md` before UI work; design
 2. Every route has a server-side permission check (fail closed; unknown role = deny).
 3. Input validated (valibot) **before** any write; refused requests leave the DB byte-identical.
 4. Money/qty are integers; totals recomputed on the server (client totals never trusted); prices > 0 checks; discount ≤ subtotal.
-5. Multi-statement writes are one `DB.batch`; concurrency guarded (`WHERE stock >= ?`, `status='done'`, counters).
-6. Idempotency key (`client_ref`) unique per tenant, and a replay returns only that tenant's invoice.
+5. Multi-statement writes use one `DB.batch` and reject stale preconditions inside the transaction (§6).
+6. Non-repeatable writes use tenant- and operation-scoped replay records. A replay checks actor, payload and current permission (§6).
 7. Sessions: random 32-byte token, only its SHA-256 stored, cookie `HttpOnly; Secure; SameSite=Lax; Path=/`, host-only; logout deletes the row; password change deletes all sessions of that user.
 8. Passwords PBKDF2-SHA256, 100 000 iterations (Workers limit), 16-byte salt, constant-time compare; login rate-limited.
 9. No secrets or password hashes in responses or logs; errors return `{error: CODE, message}` without SQL text.

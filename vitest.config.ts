@@ -1,7 +1,18 @@
-import { cloudflareTest } from '@cloudflare/vitest-plugin'
+import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
-  plugins: [cloudflareTest({ wrangler: { configPath: './wrangler.jsonc' } })],
-  test: { include: ['tests/worker/**/*.test.ts'] },
+  plugins: [cloudflareTest(async () => ({
+    wrangler: { configPath: './wrangler.jsonc' },
+    miniflare: {
+      bindings: {
+        TEST_MIGRATIONS: await readD1Migrations('./migrations'),
+        TEST_SEED: await readD1Migrations({ migrationsDir: './scripts', migrationsPattern: 'scripts/seed.sql' }),
+      },
+    },
+  }))],
+  test: {
+    include: ['tests/worker/**/*.test.ts'],
+    setupFiles: ['./tests/setup.ts'],
+  },
 })

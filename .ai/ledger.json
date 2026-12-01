@@ -3,15 +3,15 @@
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
   "current_phase": "P0",
   "current_task": {
-    "id": "P0-S02",
-    "title": "D1 schema migration 0001 + dev seed",
-    "details": "All core tables, checks and indexes exist in migrations/0001_init.sql exactly as plan §6 (with any agreed refinement), plus a dev-only seed.",
-    "next_action": "Do step P0-S02 — start with: Write migrations/0001_init.sql from plan §6; PRAGMA foreign_keys is on in D1 by default — keep FK order valid",
+    "id": "P0-S03",
+    "title": "Host parsing + tenant detection middleware",
+    "details": "Every request knows its host kind (root/app/admin/tenant) and, for tenant hosts, the tenant row; unknown or reserved subdomains are refused.",
+    "next_action": "Do step P0-S03 — start with: src/worker/middleware/host.ts: parse Host against ROOT_DOMAIN (prod) and *.localhost (dev); lower-case; strip port; reserved list from plan §4",
     "files": [
-      "migrations/0001_init.sql",
-      "scripts/seed.sql",
-      "scripts/hash.mjs",
-      "tests/worker/schema.test.ts"
+      "src/worker/middleware/host.ts",
+      "src/worker/middleware/tenant.ts",
+      "src/worker/index.ts",
+      "tests/worker/host.test.ts"
     ],
     "notes": []
   },
@@ -27,7 +27,7 @@
     "review_policy": {
       "max_pending_required": 3
     },
-    "change_summary": "Bootstrap 2026-12-01: plan, schema, roadmap (P0–P9, 30 steps)."
+    "change_summary": "P0-S02 establishes the strict local D1 schema, seed and CR-002–005 foundation."
   },
   "agent_protocol": [
     "Read .ai/context.md + ledger.json; --status; --show=<id>; read refs in plan.md and SKILL.md",
@@ -133,33 +133,33 @@
     {
       "id": "CR-002",
       "date": "2026-12-01",
-      "status": "open",
+      "status": "accepted",
       "title": "Make rejected business actions roll back before D1 commits",
-      "detail": "Critical before P0-S02/P4–P7. plan §§5–6 and SKILL §5 permit post-batch changes checks and a split void. In an in-memory SQLite run against the draft schema, the second sale of the last item changed zero stock rows yet committed its invoice and movement. A zero-row update is successful SQL. Require transaction-time guards that abort the entire batch on a lost precondition, or a single atomic SQL operation with no dependent writes on rejection. Do not key void ownership by a timestamp. Recheck mutable stock, cost, authorization/tenant state and balances where relevant at commit; aggregate duplicate variant quantities. Cover simultaneous sales, due payments, voids, last-admin changes and injected mid-action failures; assert business rows, counters, stock and audit remain consistent. D1 semantics: https://developers.cloudflare.com/d1/worker-api/d1-database/",
+      "detail": "Critical before P0-S02/P4–P7. plan §§5–6 and SKILL §5 permit post-batch changes checks and a split void. In an in-memory SQLite run against the draft schema, the second sale of the last item changed zero stock rows yet committed its invoice and movement. A zero-row update is successful SQL. Require transaction-time guards that abort the entire batch on a lost precondition, or a single atomic SQL operation with no dependent writes on rejection. Do not key void ownership by a timestamp. Recheck mutable stock, cost, authorization/tenant state and balances where relevant at commit; aggregate duplicate variant quantities. Cover simultaneous sales, due payments, voids, last-admin changes and injected mid-action failures; assert business rows, counters, stock and audit remain consistent. D1 semantics: https://developers.cloudflare.com/d1/worker-api/d1-database/ P0-S02 defines and tests the aborting D1 guard, including sale/payment/void/last-admin races and rollback. Apply it in P1–P7 write routes.",
       "raised_by_step": "P0-S02"
     },
     {
       "id": "CR-003",
       "date": "2026-12-01",
-      "status": "open",
+      "status": "accepted",
       "title": "Enforce tenant relationships and data invariants in the first migration",
-      "detail": "Critical before P0-S02. Single-column FKs in plan §6 allow a tenant-1 variant to reference a tenant-2 product with foreign keys enabled; existing invoice equality checks also accept all-negative totals. Require same-tenant composite FKs and matching parent uniqueness for tenant-owned relationships, with explicit global actor exceptions. Enforce type rules for catalog refs/attribute parents and customer vs supplier refs, session/user tenant consistency, and required, signed or nonnegative values per domain. Define variant identity/default uniqueness and supported deactivation behavior. Preserve server-side scoping, explicit response fields and real two-tenant route tests for joins, lists, detail, receipts, exports and writes; SQL grep is supplemental. Add schema-level negative tests and verify FK integrity.",
+      "detail": "Critical before P0-S02. Single-column FKs in plan §6 allow a tenant-1 variant to reference a tenant-2 product with foreign keys enabled; existing invoice equality checks also accept all-negative totals. Require same-tenant composite FKs and matching parent uniqueness for tenant-owned relationships, with explicit global actor exceptions. Enforce type rules for catalog refs/attribute parents and customer vs supplier refs, session/user tenant consistency, and required, signed or nonnegative values per domain. Define variant identity/default uniqueness and supported deactivation behavior. Preserve server-side scoping, explicit response fields and real two-tenant route tests for joins, lists, detail, receipts, exports and writes; SQL grep is supplemental. Add schema-level negative tests and verify FK integrity. P0-S02 enforces local schema ownership, discriminator and integrity constraints. Two-tenant field/route verification remains with feature steps.",
       "raised_by_step": "P0-S02"
     },
     {
       "id": "CR-004",
       "date": "2026-12-01",
-      "status": "open",
+      "status": "accepted",
       "title": "Specify exact quantity, valuation and historical unit rules",
-      "detail": "Critical before schema/cost implementation (P0-S02, P3-S02, P5-S01, P6-S01, P8-S02). Set safe integer and arithmetic bounds, exact decimal input parsing and a rounding/remainder rule. An integer unit cost for a box priced at 100 paisa yielding 3 pieces cannot allocate the full 100 paisa. Preserve original purchase unit, quantity, price and conversion on each line and current base quantity separately. Prevent reinterpreting historical movements via a base-unit edit. Define opening/adjustment valuation, whether purchase discounts affect cost, zero/negative-stock transitions and what a later purchase void does to already consumed stock and historical COGS. Distinguish last supplier price from valuation and unknown custom-item cost from zero. Document Q2/Q3 owner decisions or explicitly bounded behavior before claiming exact profit. Golden tests must reconcile stock value, cost and rounding across these cases.",
+      "detail": "Critical before schema/cost implementation (P0-S02, P3-S02, P5-S01, P6-S01, P8-S02). Set safe integer and arithmetic bounds, exact decimal input parsing and a rounding/remainder rule. An integer unit cost for a box priced at 100 paisa yielding 3 pieces cannot allocate the full 100 paisa. Preserve original purchase unit, quantity, price and conversion on each line and current base quantity separately. Prevent reinterpreting historical movements via a base-unit edit. Define opening/adjustment valuation, whether purchase discounts affect cost, zero/negative-stock transitions and what a later purchase void does to already consumed stock and historical COGS. Distinguish last supplier price from valuation and unknown custom-item cost from zero. Document Q2/Q3 owner decisions or explicitly bounded behavior before claiming exact profit. Golden tests must reconcile stock value, cost and rounding across these cases. P0-S02 defines numeric and valuation rules, stores exact snapshots and preserves base-unit history. P3/P5/P6/P8 implement and prove the full valuation cases.",
       "raised_by_step": "P0-S02"
     },
     {
       "id": "CR-005",
       "date": "2026-12-01",
-      "status": "open",
+      "status": "accepted",
       "title": "Close payment, void and mobile retry flows without duplicate money writes",
-      "detail": "Critical before P4-S01 through P7-S01 and P1-S02. The draft due/expense tables have no persistent reversal model; an aggregate party balance cannot tell whether a particular invoice was settled. Define traceable opening entries, payment/expense corrections, party balance reconciliation and explicit sale/purchase void eligibility including already-paid or later-settled invoices. Owner decides cash/digital refunds and advances; use a conservative refusal for undefined cases instead of silently making refund entries. Keep payment/refund facts separate from audit and show voided receipts clearly. For non-repeatable writes (checkout, due payment, renewal, adjustment, expense and quick-add where applicable), bind operation key to tenant, operation, logical request/actor scope and stored result. Reject payload mismatch, retain one key through timeout/reload, check outcome before changing an uncertain cart, and test replay, duplicate receipt and rollback. D1 timeout does not cancel a write: https://developers.cloudflare.com/d1/observability/debug-d1/",
+      "detail": "Critical before P4-S01 through P7-S01 and P1-S02. The draft due/expense tables have no persistent reversal model; an aggregate party balance cannot tell whether a particular invoice was settled. Define traceable opening entries, payment/expense corrections, party balance reconciliation and explicit sale/purchase void eligibility including already-paid or later-settled invoices. Owner decides cash/digital refunds and advances; use a conservative refusal for undefined cases instead of silently making refund entries. Keep payment/refund facts separate from audit and show voided receipts clearly. For non-repeatable writes (checkout, due payment, renewal, adjustment, expense and quick-add where applicable), bind operation key to tenant, operation, logical request/actor scope and stored result. Reject payload mismatch, retain one key through timeout/reload, check outcome before changing an uncertain cart, and test replay, duplicate receipt and rollback. D1 timeout does not cancel a write: https://developers.cloudflare.com/d1/observability/debug-d1/ P0-S02 adds allocation, reversal, expense correction and operation replay storage. P1/P4–P7 still own route and mobile retry behavior and owner decisions.",
       "raised_by_step": "P4-S01"
     },
     {
@@ -288,9 +288,9 @@
       "id": "P0-S02",
       "phase": "P0",
       "title": "D1 schema migration 0001 + dev seed",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P0-S01"
       ],
@@ -309,7 +309,11 @@
         "migrations/0001_init.sql",
         "scripts/seed.sql",
         "scripts/hash.mjs",
-        "tests/worker/schema.test.ts"
+        "tests/worker/schema.test.ts",
+        "tests/setup.ts",
+        "tests/worker/atomic.test.ts",
+        "tests/worker/seed.test.ts",
+        "vitest.config.ts"
       ],
       "acceptance": [
         "npm run db:migrate && npm run db:seed succeed on a fresh local D1",
@@ -335,15 +339,19 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-01T00:21:22Z",
+      "notes": [
+        "2026-12-01T00:06:51Z — started",
+        "2026-12-01T00:21:22Z — P0-S02: local STRICT baseline with composite tenant/type foreign keys, platform scope, invoice/unit/value checks, rejecting D1 batch preconditions, scoped replay, due allocations/reversals and expense corrections. Plan §§5–6 and SKILL §5 now define exact decimals, extended value, conservative void eligibility and transaction-time checks. The isolated Wrangler migration and seed passed (47 and 6 commands, 4 fixture accounts, foreign_key_check empty, 3000 q3 and 100 paisa opening value). T1 targeted tests 21/21; T2/T3 parallel and T5 serial 26/26 each, TypeScript and build green (5.03 kB JS and 2.43 kB CSS gzip). Draft reproduced cross-tenant and unsafe money writes. Seven checks rejected a disposable mutation (invoice totals, due party, invoice replay, platform login and barcode uniqueness, quantity conversion and rollback guard); unchanged baseline passed. Workerd tested simultaneous sale, payment, void and last-admin changes, mid-batch failure and duplicate replay. T4 Chromium 4/4 on both hosts at 375x812 and 1280x800; seeded Vite/Chromium also read migration count, demo tenant, accounts and exact opening stock through the local explorer at both widths. Security gate 1 schema/fixture isolation verified, 2 public health only so business permissions await routes, 3 strict DB checks and rollback verified with API parsing pending, 4 exact schema arithmetic and snapshots verified with feature valuation tests pending, 5 race guard verified, 6 replay scope and rollback verified with HTTP actor/hash checks pending, 7 session scope verified with cookie lifecycle pending, 8 fixture PBKDF2 independently derived with real login/rate limits pending, 9–10 existing responses and headers unchanged and browser smoke passes. CR-002–005 accepted with remaining route, full valuation, receipt and retry verification listed in the ledger. No production data or deployment."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P0-S03",
       "phase": "P0",
       "title": "Host parsing + tenant detection middleware",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P0-S02"
@@ -667,7 +675,7 @@
       ],
       "goal": "The super admin extends a shop by a month or a year (from the later of today or current end), records the payment, sees history and an expiring-soon dashboard.",
       "actions": [
-        "POST /api/admin/tenants/:id/subscription {plan_type, amount, note} → batch: payment row + tenants.subscription_end + audit",
+        "POST /api/admin/tenants/:id/subscription: guard current period and actor, then commit renewal, payment, audit and subscription.renew replay record together (plan §6; CR-005 and CR-007)",
         "admin dashboard: active / grace / expired / suspended counts, expiring in 7 days list",
         "tests: extension from expired vs active dates, month-end (Jan 31 + 1 month)"
       ],
@@ -954,7 +962,7 @@
       ],
       "goal": "Manage customers (b2c/b2b) and suppliers: name, mobile, address, opening due; search by name or mobile; quick-add from POS/purchase.",
       "actions": [
-        "routes/parties.ts CRUD (soft delete), opening due recorded as a due_transaction-like opening entry or documented column rule",
+        "routes/parties.ts CRUD (soft delete), opening due recorded as a due_transactions opening entry in the same batch as the balance",
         "list with due chips, filters (type, has due)",
         "tests incl. cross-tenant"
       ],
@@ -1050,8 +1058,8 @@
       ],
       "goal": "Record goods bought: optional supplier, lines in purchase unit with price, discount, paid/due, cash/digital; stock and cost update atomically.",
       "actions": [
-        "POST /api/purchases (client_ref idempotent): server converts qty × unit_rate to sale units, cost per sale unit, moving-average cost per Q2, stock_movements(purchase), supplier due",
-        "GET list/detail; void purchase with reason (reverses stock; refuses if it would make stock negative while negative stock is off)",
+        "POST /api/purchases: exact conversion, original line snapshots, weighted pool value, guarded stock movements and supplier due, and durable replay per plan §6",
+        "GET list/detail; void purchase with reason only when the stock and payment eligibility rules in plan §6 pass",
         "UI: scan/search to add lines, last cost shown, totals live"
       ],
       "files": [
@@ -1070,7 +1078,7 @@
       "risk": "critical",
       "review": "required",
       "pitfalls": [
-        "average cost when current stock ≤ 0 — use the new cost",
+        "deficit recovery and unknown cost require the stock value rules in plan §6",
         "converting price and qty twice"
       ],
       "review_focus": [
@@ -1192,7 +1200,7 @@
       "goal": "The fastest possible sale on a phone: search/scan, tap to add, change qty/price, discount, choose walk-in or a customer, pay cash or digital (full, partial with due), one atomic idempotent checkout.",
       "actions": [
         "GET /api/pos/catalog (+version) for the client cache",
-        "POST /api/sales: validate lines in tenant, recompute totals, negative-stock rule Q3, cost_price snapshot, price-override audit, batch per SKILL §5, client_ref replay",
+        "POST /api/sales: validate tenant and lines, aggregate variant quantities, recompute totals, snapshot extended cost, then guard and post stock, dues, audit and durable replay per plan §6",
         "UI per plan §8: tiles, cart sheet, number pad, pay sheet, success with print/new sale",
         "cart kept in localStorage so a reload does not lose it",
         "Android emulator run of a full sale"
@@ -1347,7 +1355,7 @@
       "goal": "See today's and past sales, open one, reprint, and void it with a reason (stock and due reversed, audit kept) — no deletes.",
       "actions": [
         "GET /api/sales?date=&party=&q=; GET /api/sales/:id",
-        "POST /api/sales/:id/void {reason} — guarded status=done update; reverse stock (void movements), party due, audit",
+        "POST /api/sales/:id/void {reason}: check plan §6 eligibility, then post status, stock and due reversals and audit in one guarded batch",
         "salesman sees only own sales of today"
       ],
       "files": [
@@ -1366,7 +1374,7 @@
       "review": "required",
       "pitfalls": [
         "void applied twice under race",
-        "void after customer paid part of the due — refuse or define (default: refuse if party due < invoice due; tell the user to record a payment void first)"
+        "void a paid or previously allocated invoice — refuse per plan §6"
       ],
       "review_focus": [
         "guarded status transition",
@@ -1396,7 +1404,7 @@
       ],
       "goal": "Add shop expenses quickly (category suggestions, amount, date, method, note), list by day/month, edit within the day, void otherwise.",
       "actions": [
-        "routes/expenses.ts",
+        "routes/expenses.ts: guarded writes and durable replay, same-day correction via void and replacement per plan §6",
         "UI quick-add sheet with recent categories",
         "tests incl. cross-tenant and salesman add-only"
       ],
@@ -1461,7 +1469,7 @@
       "review": "recommended",
       "pitfalls": [
         "including void invoices",
-        "profit for custom items (cost 0) — label"
+        "custom items and other unknown line costs make COGS incomplete"
       ],
       "review_focus": [
         "void exclusion",
@@ -1488,7 +1496,7 @@
         "plan §5 biz_date",
         "plan §6"
       ],
-      "goal": "Correct money reports by day/month/year: sales, purchases, expenses, gross profit (Σ(unit_price−cost_price)×qty − discount), loss (adjustments at cost), net profit, cash vs digital, due receivable/payable, stock valuation, top products; CSV export.",
+      "goal": "Correct money reports by day/month/year: sales, purchases, expenses, gross profit (net booked sales less exact extended COGS, with incomplete cost flagged), loss, net profit, cash vs digital, receivables/payables, stock valuation, top products and CSV export.",
       "actions": [
         "GET /api/reports/summary?from&to&group=day|month|year",
         "GET /api/reports/due, /stock-value, /top-products",
@@ -1511,7 +1519,7 @@
       "pitfalls": [
         "discount double-counted in profit",
         "grouping by UTC date",
-        "qty q3 × price overflow — keep integer math in SQL with /1000 at the end"
+        "aggregate overflow — report stored extended amounts over bounded windows and check the sums"
       ],
       "review_focus": [
         "money correctness vs golden data",
@@ -1710,6 +1718,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-11-30T23:41:28Z",
-  "last_full_progress_save": "2026-11-30T23:41:28Z"
+  "last_saved": "2026-12-01T00:21:23Z",
+  "last_full_progress_save": "2026-12-01T00:21:23Z"
 }
