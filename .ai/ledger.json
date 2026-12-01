@@ -12,7 +12,9 @@
       "src/worker/lib/dates.ts",
       "tests/worker/subscription.test.ts"
     ],
-    "notes": []
+    "notes": [
+      "Removed a trailing newline from the Cloudflare D1 database ID. The local production build emitted the corrected UUID. Cloudflare deploy verification is pending."
+    ]
   },
   "meta": {
     "version": "2.1",
@@ -1728,6 +1730,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-01T15:29:43Z",
+  "last_saved": "2026-12-01T17:33:59Z",
   "last_full_progress_save": "2026-12-01T15:29:43Z"
 }
