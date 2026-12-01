@@ -33,6 +33,7 @@ export const authenticate: MiddlewareHandler<App> = async (c, next) => {
 
 export const refreshSession: MiddlewareHandler<App> = async (c, next) => {
   await next()
+  if (c.var.tenant?.status === 'suspended') return
   if (!c.var.sessionId || c.req.path === '/api/auth/login' || c.req.path === '/api/auth/logout' || c.res.status >= 400) return
   const result = await c.env.DB.prepare('UPDATE sessions SET expires_at = unixepoch() + ? WHERE id = ? AND expires_at > unixepoch()')
     .bind(sessionLifetime, c.var.sessionId).run()

@@ -7,6 +7,13 @@ const path = mkdtempSync('.wrangler/e2e-')
 for (const args of [
   ['migrations', 'apply', 'DB'],
   ['execute', 'DB', '--file', 'scripts/seed.sql'],
+  ['execute', 'DB', '--command', `
+    INSERT INTO tenants (shop_name, subdomain, subscription_end)
+    VALUES ('Expired Shop', 'expired-shop', '2000-01-01');
+    INSERT INTO users (tenant_id, name, login, password_hash, role)
+    SELECT (SELECT id FROM tenants WHERE subdomain = 'expired-shop'), name, login, password_hash, role
+    FROM users WHERE id = 2;
+  `],
 ]) {
   execFileSync(process.execPath, [
     'node_modules/wrangler/bin/wrangler.js', 'd1', ...args, '--local', '--persist-to', path,

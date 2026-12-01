@@ -6,6 +6,7 @@ export default defineConfig({
     wrangler: { configPath: './wrangler.jsonc' },
     miniflare: {
       bindings: {
+        ROOT_DOMAIN: 'localhost',
         TEST_MIGRATIONS: await readD1Migrations('./migrations'),
         TEST_SEED: await readD1Migrations({ migrationsDir: './scripts', migrationsPattern: 'scripts/seed.sql' }),
       },

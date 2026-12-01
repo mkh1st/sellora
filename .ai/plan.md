@@ -103,7 +103,8 @@ Middleware order (Hono): `host` → `auth` → `tenant` → `guard(perm)` → ro
    - tenant host → tenant by subdomain; if a session exists its `tenant_id` **must equal** it, else 401 (no cross-shop cookie reuse).
    - app host → session's `tenant_id`.
    - admin host → only `super_admin`; `tenantId = null`.
-   - Status gate: `suspended` → 403 `TENANT_SUSPENDED`; expired subscription → rule Q4 (default: 7-day grace, then read-only: GET allowed, writes 402 `SUBSCRIPTION_EXPIRED`).
+   - On the shop and app hosts, suspension blocks business reads and writes with 403 `TENANT_SUSPENDED` and prevents new shop sessions. An existing shop session can read `GET /api/auth/me` (with `X-Subscription: suspended`) and sign out. The app host resolves the shop at sign-in from the shop code and subsequently from the session.
+   - `subscription_end` is inclusive in the shop timezone. The following seven calendar days are grace (`X-Subscription: grace;<days remaining including today>`). At the next local midnight, GET and HEAD remain available with `X-Subscription: read-only`. Business writes return 402 `SUBSCRIPTION_EXPIRED`, while session login, logout and me remain available. The admin host is outside this gate. Write routes recheck relevant tenant state in the commit-time guard (§6).
 4. `tenantId` is put on `c.var` and **every** tenant query uses it (see SKILL.md "tenant scoping").
 
 Local dev: browsers resolve `*.localhost` to 127.0.0.1, so `demo.localhost:5173`, `app.localhost:5173`,

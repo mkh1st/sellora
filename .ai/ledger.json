@@ -3,18 +3,16 @@
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
   "current_phase": "P0",
   "current_task": {
-    "id": "P0-S05",
-    "title": "Tenant status + subscription gate",
-    "details": "Suspended shops cannot use the app; expired shops follow the Q4 rule (default: 7-day grace, then read-only).",
-    "next_action": "Do step P0-S05 — start with: tenant middleware: status suspended → 403 TENANT_SUSPENDED (except /api/auth/me so the UI can explain)",
+    "id": "P0-S06",
+    "title": "App shell: design tokens, layout, router, login, i18n, dark mode",
+    "details": "A beautiful, fast mobile-first shell (bottom nav on phone, sidebar on desktop) with login for all three host kinds, translations (bn/en) and dark mode — the base every page reuses.",
+    "next_action": "Do step P0-S06 — start with: Design first: tokens in styles.css @theme (light+dark), type scale, spacing; write them into .ai/design.md",
     "files": [
-      "src/worker/middleware/tenant.ts",
-      "src/worker/lib/dates.ts",
-      "tests/worker/subscription.test.ts"
+      "src/client/**",
+      "index.html",
+      ".ai/design.md"
     ],
-    "notes": [
-      "Removed a trailing newline from the Cloudflare D1 database ID. The local production build emitted the corrected UUID. Cloudflare deploy verification is pending."
-    ]
+    "notes": []
   },
   "meta": {
     "version": "2.1",
@@ -477,9 +475,9 @@
       "id": "P0-S05",
       "phase": "P0",
       "title": "Tenant status + subscription gate",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P0-S04"
       ],
@@ -517,15 +515,20 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-01T17:49:37Z",
+      "notes": [
+        "2026-12-01T17:44:53Z — started",
+        "2026-12-01T17:49:37Z — Implemented the tenant-local inclusive expiration date, seven grace days and read-only middleware for shop and app hosts. Suspended tenants deny business access and new sessions, while existing sessions may read status without renewal and log out. Local Vite and Workerd tests explicitly use localhost; verified the production build preserves its configured domain. Tests: targeted subscription/auth/host 27/27, npm check 62/62, Chromium subscription/auth/journey 12/12 at 375x812 and 1280x800; red-green verified the date gate and suspended-session refresh. Security gate: 1 scoped host/session lookup, 2 fail-closed tenant status, 3 no new inputs, 4 no money or quantity, 5 session SQL unchanged except suppressing refresh; business commit-time guards remain per feature, 6 no new replayable operations, 7 suspension no refresh and logout verified, 8 auth tests pass, 9 explicit codes, 10 no new URL or HTML inputs and no-store retained. CR-007 renewal and live ingress remain outside this step.",
+        "2026-12-01T17:49:37Z — REVIEW FIXED: Independent review found suspended me could refresh the cookie. Added red-green assertions on app and shop hosts and skipped renewal when suspended. Re-review passed."
+      ],
+      "review_state": "fixed"
     },
     {
       "id": "P0-S06",
       "phase": "P0",
       "title": "App shell: design tokens, layout, router, login, i18n, dark mode",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P0-S04"
@@ -1730,6 +1733,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-01T17:33:59Z",
-  "last_full_progress_save": "2026-12-01T15:29:43Z"
+  "last_saved": "2026-12-01T17:49:37Z",
+  "last_full_progress_save": "2026-12-01T17:49:37Z"
 }

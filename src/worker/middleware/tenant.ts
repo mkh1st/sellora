@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from 'hono'
 import type { App, TenantRow } from '../env'
+import { bizDate, calendarDaysBetween } from '../lib/dates'
 import { unauthorized } from './guard'
 
 export const resolveTenant: MiddlewareHandler<App> = async (c, next) => {
@@ -16,8 +17,27 @@ export const resolveTenant: MiddlewareHandler<App> = async (c, next) => {
   if (user && (host.kind === 'admin' ? user.role !== 'super_admin' : user.tenantId === null || user.tenantId !== tenant?.id)) {
     return c.json(unauthorized, 401)
   }
-  if (tenant?.status === 'suspended' && c.req.path !== '/api/auth/logout') {
-    return c.json({ error: 'TENANT_SUSPENDED', message: 'Tenant suspended' }, 403)
+  if (tenant) {
+    const { method, path } = c.req
+    const sessionStatus = (method === 'GET' || method === 'HEAD') && path === '/api/auth/me'
+    const logout = method === 'POST' && path === '/api/auth/logout'
+    const login = method === 'POST' && path === '/api/auth/login'
+    if (tenant.status === 'suspended') {
+      if (!sessionStatus && !logout) {
+        return c.json({ error: 'TENANT_SUSPENDED', message: 'Tenant suspended' }, 403)
+      }
+      c.header('X-Subscription', 'suspended')
+    } else if (!login && !logout) {
+      const daysExpired = calendarDaysBetween(tenant.subscription_end, bizDate(tenant))
+      if (daysExpired > 7) {
+        c.header('X-Subscription', 'read-only')
+        if (method !== 'GET' && method !== 'HEAD') {
+          return c.json({ error: 'SUBSCRIPTION_EXPIRED', message: 'Subscription expired' }, 402)
+        }
+      } else if (daysExpired > 0) {
+        c.header('X-Subscription', `grace;${8 - daysExpired}`)
+      }
+    }
   }
   c.set('tenant', tenant)
   c.set('tenantId', tenant?.id ?? null)

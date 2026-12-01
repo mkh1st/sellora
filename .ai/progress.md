@@ -160,3 +160,24 @@ P0-S04 was already committed at a070c8c. Read the P0-S02/P0-S03 checkpoint and a
 - `.ai/ledger.json`
 
 ---
+
+## 2026-12-01 17:49 UTC — Phase P0: App shell: design tokens, layout, router, login, i18n, dark mode
+
+**Status**: 🔄 in progress
+**Next action**: Do step P0-S06 — start with: Design first: tokens in styles.css @theme (light+dark), type scale, spacing; write them into .ai/design.md
+
+### Notes
+P0-S05 verified: Dhaka date boundaries, seven-day grace and read-only session access on shop/app hosts. Suspension allows status and logout without sliding expiry. Workerd 27 targeted and 62 full, Chromium 12 across mobile and desktop. Independent review passed after the suspended-renewal fix. Production configuration preserved. CR-007 renewal remains open.
+
+### Files changed
+- `src/worker/middleware/tenant.ts`
+- `src/worker/middleware/auth.ts`
+- `src/worker/lib/dates.ts`
+- `tests/worker/subscription.test.ts`
+- `tests/e2e/subscription.spec.ts`
+- `tests/e2e/serve.mjs`
+- `vite.config.ts`
+- `vitest.config.ts`
+- `.ai/plan.md`
+
+---
