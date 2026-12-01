@@ -240,3 +240,22 @@ P1-S01 tenant management committed after independent review. Targeted Workerd 32
 - `review_report.md`
 
 ---
+
+## 2026-12-01 22:57 UTC — Phase P2: Shop profile & receipt settings
+
+**Status**: 🔄 in progress
+**Next action**: Do step P2-S01 — start with: GET/PATCH /api/settings (shop_admin); subdomain and subscription fields not editable here
+
+### Notes
+P1-S02 renewal, history and dashboard complete. Atomic current-period extension and audit/replay were verified in 13 targeted and 72 P1 Workerd checks, plus 28 Chromium checks including reload and cross-tab retry recovery. Bundle within budget. CR-007 accepted; production auth review still open. Next P2-S01 has an uncommitted Worker draft.
+
+### Files changed
+- `src/worker/routes/admin/subscriptions.ts`
+- `src/client/pages/admin/subscriptions.tsx`
+- `src/client/pages/admin/dashboard.tsx`
+- `tests/worker/admin-subscriptions.test.ts`
+- `tests/e2e/admin-subscriptions.spec.ts`
+- `.ai/plan.md`
+- `review_report.md`
+
+---

@@ -32,3 +32,11 @@ The independent implementation review passed after moving D1 precondition errors
 - Chromium passed both tenant journeys at 375×812 and 1280×800, and all 24 integrated tests. The journey verified create, edit, suspend, reactivate and sign-in through the shop and app hosts.
 - The build measured 22.98 kB JS and 4.68 kB CSS gzip for the admin client.
 - New shops use a unique normalized code as an at-most-once guard. A duplicate responds with 409 and leaves the original shop and credentials intact. CR-006 production auth hardening and the P0-S04 required review remain open.
+
+## 2026-12-02 — Phase P1, P1-S02 subscription renewal
+
+Independent review found that a pending tab could generate a fresh reference after another tab cleared a confirmed renewal. The pending tab now retains its original reference. Chromium showed a duplicate renewal before the fix and a replay with one payment afterward. Re-review passed.
+
+- Workerd passed 5 renewal checks, 13 targeted checks with neighboring suites, and 72 P1 checks in parallel and serial. Verified month-end, leap year, the Dhaka date boundary, separate timezone classification, actor and payload-bound replay, concurrent renewals, and rollback on audit failure.
+- Chromium passed 4 targeted renewal checks and 28 integrated checks at 375×812 and 1280×800. Reload and cross-tab retry each recovered one real local payment and restored shop access.
+- The build stayed within budget at 26.34 kB JS and 5.03 kB CSS gzip. Production auth hardening and the P0-S04 review remain open.

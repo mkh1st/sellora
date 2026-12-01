@@ -5,9 +5,10 @@ import { api, ApiError } from '../../lib/api'
 import { copy } from '../../lib/i18n'
 import type { en } from './en'
 import type { Shop } from './shops'
+import { SubscriptionPanel } from './subscriptions'
 
 const endpoint = '/admin/tenants'
-type Mode = 'create' | 'details' | 'edit' | 'suspend' | 'activate'
+type Mode = 'create' | 'details' | 'edit' | 'suspend' | 'activate' | 'subscription'
 type ErrorMessage = 'badSubdomain' | 'invalid' | 'taken' | 'missing' | 'requestFailed'
 
 function message(error: unknown): ErrorMessage {
@@ -102,6 +103,7 @@ export function ShopPanel({ initial, text, close, onChange }: {
       </dl>
       <div class="sheet-actions shop-sheet-actions">
         <Button onClick={close}>{text.close}</Button>
+        <Button disabled={fetching || !!error} onClick={() => changeMode('subscription')}>{text.subscription}</Button>
         <Button disabled={fetching || !!error} onClick={() => changeMode('edit')}>{text.edit}</Button>
         <Button disabled={fetching || !!error} onClick={() => changeMode(shop.status === 'active' ? 'suspend' : 'activate')}>
           {text[shop.status === 'active' ? 'suspend' : 'activate']}
@@ -140,6 +142,12 @@ export function ShopPanel({ initial, text, close, onChange }: {
         <Button disabled={busy} class={mode === 'suspend' ? 'shop-danger' : 'primary'} onClick={changeStatus}>{text[mode]}</Button>
       </div>
     </>}
+    {mode === 'subscription' && shop && <SubscriptionPanel shop={shop} text={text} back={() => changeMode('details')}
+      setBusy={setBusy} renewed={payment => {
+        setShop(tenant => tenant && tenant.subscriptionEnd < payment.periodEnd
+          ? { ...tenant, planType: payment.planType, subscriptionEnd: payment.periodEnd } : tenant)
+        onChange()
+      }} />}
     {error && <p class="shop-error" role="alert">{text[error]}</p>}
   </Sheet>
 }

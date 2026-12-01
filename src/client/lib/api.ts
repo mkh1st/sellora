@@ -6,9 +6,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, { method = 'GET', body }: { method?: string; body?: object } = {}): Promise<T> {
+export async function api<T>(path: string, { method = 'GET', body, signal }: { method?: string; body?: object; signal?: AbortSignal } = {}): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
+    signal,
     cache: 'no-store',
     ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })

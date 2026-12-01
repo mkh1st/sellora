@@ -73,3 +73,22 @@
   max-block-size: min(90dvh, 760px);
   overflow-y: auto;
 }
+
+.subscription-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 48%), 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+.subscription-counts > div {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  padding: 14px 16px;
+}
+.subscription-counts dt { color: var(--color-muted); font-size: .9rem; }
+.subscription-counts dd { font-size: 1.6rem; font-weight: 720; font-variant-numeric: tabular-nums; }
+.subscription-heading { font-size: 1.1rem; font-weight: 680; margin: 24px 0 10px; }
+.payment-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; }
+.payment-row > :nth-child(n + 3) { grid-column: 1 / -1; color: var(--color-muted); overflow-wrap: anywhere; }
+.renewal-recorded { color: var(--color-brand); margin-top: 8px; }

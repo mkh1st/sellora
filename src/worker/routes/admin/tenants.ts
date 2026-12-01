@@ -1,4 +1,4 @@
-import { Hono, type Context } from 'hono'
+import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import * as v from 'valibot'
 import { isShopCode } from '../../../shared/shop-code'
@@ -6,6 +6,8 @@ import type { App } from '../../env'
 import { bizDate } from '../../lib/dates'
 import { hashPassword } from '../../lib/password'
 import { can } from '../../middleware/guard'
+import { commitGuard, integer, readBody, tenantColumns as columns } from './platform'
+import { subscriptions } from './subscriptions'
 
 type Tenant = {
   id: number
@@ -16,7 +18,6 @@ type Tenant = {
   status: 'active' | 'suspended'
 }
 
-const columns = 'id, shop_name AS shopName, subdomain, plan_type AS planType, subscription_end AS subscriptionEnd, status'
 const name = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120))
 const plan = v.picklist(['monthly', 'yearly'])
 const isoDate = v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/), v.check(value => {
@@ -37,26 +38,8 @@ const editInput = v.pipe(v.strictObject({ shopName: v.optional(name), planType: 
   v.check(value => value.shopName !== undefined || value.planType !== undefined))
 const invalid = { error: 'INVALID_INPUT', message: 'Invalid tenant details' }
 const forbidden = { error: 'FORBIDDEN', message: 'Permission denied' }
-const integer = (value: string) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : NaN
 const selectTenant = (db: D1Database, id: number) =>
   db.prepare(`SELECT ${columns} FROM tenants WHERE id = ?`).bind(id)
-
-function commitGuard(c: Context<App>) {
-  return c.env.DB.prepare(`
-    INSERT INTO rejected_business_actions (reason)
-    SELECT 'platform session changed'
-    WHERE NOT EXISTS (
-      SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.id = ? AND s.expires_at > unixepoch() AND s.tenant_id IS NULL
-        AND u.id = ? AND u.tenant_id IS NULL AND u.role = 'super_admin' AND u.is_active = 1
-    )
-  `).bind(c.var.sessionId, c.var.user!.id)
-}
-
-async function readBody(c: Context<App>) {
-  if (c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return null
-  return c.req.json().catch(() => null)
-}
 
 export const tenants = new Hono<App>()
 
@@ -99,6 +82,8 @@ tenants.get('/', async c => {
   const page = results.slice(0, 25)
   return c.json({ tenants: page, next: results.length > 25 ? page[24].id : null })
 })
+
+tenants.route('/', subscriptions)
 
 tenants.get('/:id', async c => {
   const id = integer(c.req.param('id'))

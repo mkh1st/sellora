@@ -38,3 +38,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - The admin shop directory uses the shell's bordered rows and status colors. Filters wrap on narrow screens. Shop details and forms use the same bottom sheet, with a separate confirmation view before suspension or reactivation.
 - The first admin password stays in the create form and is discarded when that form closes. Shop status and detail fields come from the API.
+
+## 2026-12-02 — P1-S02 subscriptions
+
+- The platform home shows subscription counts and the next seven days of active expiries. The list links to the shop directory with the shop code prefilled.
+- The shop detail sheet combines payment history with the manual renewal form. The form shows the current expiry and distinguishes a recorded payment from an uncertain response. A browser stores only the scoped retry reference and fingerprint. The server owns the recorded payment and resulting dates.

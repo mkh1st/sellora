@@ -1,16 +1,16 @@
 {
   "project": "Sellora",
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
-  "current_phase": "P1",
+  "current_phase": "P2",
   "current_task": {
-    "id": "P1-S02",
-    "title": "Subscriptions: extend monthly/yearly, history, admin dashboard",
-    "details": "The super admin extends a shop by a month or a year (from the later of today or current end), records the payment, sees history and an expiring-soon dashboard.",
-    "next_action": "Do step P1-S02 — start with: POST /api/admin/tenants/:id/subscription: guard current period and actor, then commit renewal, payment, audit and subscription.renew replay record together (pla",
+    "id": "P2-S01",
+    "title": "Shop profile & receipt settings",
+    "details": "The shop admin edits name, logo, address, mobile, receipt size, invoice template, prefix, footer, timezone, language and the negative-stock setting.",
+    "next_action": "Do step P2-S01 — start with: GET/PATCH /api/settings (shop_admin); subdomain and subscription fields not editable here",
     "files": [
-      "src/worker/routes/admin/subscriptions.ts",
-      "src/client/pages/admin/*",
-      "tests/worker/admin-subscriptions.test.ts"
+      "src/worker/routes/settings.ts",
+      "src/client/pages/settings/*",
+      "tests/worker/settings.test.ts"
     ],
     "notes": []
   },
@@ -172,9 +172,9 @@
     {
       "id": "CR-007",
       "date": "2026-12-01",
-      "status": "open",
+      "status": "accepted",
       "title": "Keep sign-in and logout working during subscription restrictions",
-      "detail": "Before P0-S05/P1-S02. The all-non-GET gate conflicts with POST sign-in/logout for expired read-only shops. Define a per-host operation matrix for login, logout, me, business read/write and admin renewal; suspended shops must expose only allowed account/status behavior, and expired users must be able to enter and leave read-only mode. Define inclusive expiry and grace date boundaries against the same tenant-local day used in UI and writes. Renew atomically from current persisted period, with retry-safe payment records and an explicit month-end anchor convention. Cover retries, concurrent renewal, expiry at midnight, suspension and access on both app and shop hosts. Preserve owner decisions on grace and billing.",
+      "detail": "Before P0-S05/P1-S02. The all-non-GET gate conflicts with POST sign-in/logout for expired read-only shops. Define a per-host operation matrix for login, logout, me, business read/write and admin renewal; suspended shops must expose only allowed account/status behavior, and expired users must be able to enter and leave read-only mode. Define inclusive expiry and grace date boundaries against the same tenant-local day used in UI and writes. Renew atomically from current persisted period, with retry-safe payment records and an explicit month-end anchor convention. Cover retries, concurrent renewal, expiry at midnight, suspension and access on both app and shop hosts. Preserve owner decisions on grace and billing. P0-S05 and P1-S02 implement and verify the session matrix, tenant-local boundaries, transaction-time renewals, month-end rule and durable replay.",
       "raised_by_step": "P0-S05"
     },
     {
@@ -691,9 +691,9 @@
       "id": "P1-S02",
       "phase": "P1",
       "title": "Subscriptions: extend monthly/yearly, history, admin dashboard",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P1-S01"
       ],
@@ -731,15 +731,20 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-01T22:57:17Z",
+      "notes": [
+        "2026-12-01T18:28:43Z — started",
+        "2026-12-01T22:57:17Z — Shipped admin renewal, paginated payment history and tenant-local subscription dashboard. The current persisted expiry determines the renewal base inside the transaction; month-end stays month-end. Manual amount is informational integer paisa, and renewal preserves suspension. Tests: 5 renewal, 13 targeted and 72 P1 Workerd parallel/serial plus TypeScript; 4 targeted and 28 integrated Chromium at 375x812 and 1280x800; build JS 26.34 kB and CSS 5.03 kB gzip. Security gate 1-2 tenant target derived in admin-host platform scope, 3 bounded strict validation, 4 exact paisa, 5 transaction-time actor and timezone guards with audit rollback, 6 actor/tenant/payload replay and cross-tab recovery, 7-8 existing authenticated session and origin checks, 9 projected payment fields and scoped retry reference only, 10 existing CSP and escaped output. Independent re-review passed. No production or live payment checks. P2 settings draft remains outside this commit.",
+        "2026-12-01T22:57:17Z — REVIEW FIXED: Independent reviewer found a pending-tab retry could mint a second renewal reference. The tab now retains the original reference; Chromium red 201 became replay 200 with a single payment. Re-review passed."
+      ],
+      "review_state": "fixed"
     },
     {
       "id": "P2-S01",
       "phase": "P2",
       "title": "Shop profile & receipt settings",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P1-S01"
@@ -1746,6 +1751,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-01T18:06:00Z",
-  "last_full_progress_save": "2026-12-01T18:06:00Z"
+  "last_saved": "2026-12-01T22:57:17Z",
+  "last_full_progress_save": "2026-12-01T22:57:17Z"
 }

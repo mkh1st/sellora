@@ -8,6 +8,7 @@ import { subscription } from '../lib/store'
 import type { SessionUser } from '../lib/store'
 
 const Shops = lazy(() => import('./admin/shops'))
+const AdminDashboard = lazy(() => import('./admin/dashboard'))
 
 export default function Workspace({ user, signOut, busy, error }: {
   user: SessionUser; signOut: () => void; busy: boolean; error: boolean
@@ -41,8 +42,9 @@ export default function Workspace({ user, signOut, busy, error }: {
     <main class="workspace-content">
       {warning && <p class="subscription" role="status">{warning}</p>}
       {status !== 'suspended' && <Router>
-        <RoutePanel path="/" title={text.home}>{text.ready}</RoutePanel>
+        {permits('tenant.manage') ? <AdminDashboard path="/" /> : <RoutePanel path="/" title={text.home}>{text.ready}</RoutePanel>}
         {items.map(item => item.url === '/shops' ? <Shops key={item.url} path={item.url} /> :
+          item.url === '/dashboard' && permits('tenant.manage') ? <AdminDashboard key={item.url} path={item.url} /> :
           <RoutePanel key={item.url} path={item.url} title={item.label}>
           {item.url === '/dashboard' ? text.ready : item.url === '/more'
             ? <ul class="account-list"><ListRow>{text.account}<strong>{user.name}</strong></ListRow></ul>

@@ -25,7 +25,8 @@ const endpoint = '/admin/tenants'
 
 export default function Shops({ path: _path }: { path?: string }) {
   const text = words.value
-  const [filters, setFilters] = useState('')
+  const initialSearch = new URLSearchParams(location.search).get('q') ?? ''
+  const [filters, setFilters] = useState(() => initialSearch ? new URLSearchParams({ q: initialSearch }).toString() : '')
   const [after, setAfter] = useState<number | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [results, setResults] = useState<ShopList>({ tenants: [], next: null })
@@ -78,7 +79,7 @@ export default function Shops({ path: _path }: { path?: string }) {
     <form class="shop-filters" onSubmit={apply}>
       <label class="field shop-search">
         <span>{text.search}</span>
-        <input name="q" type="search" maxLength={120} />
+        <input name="q" type="search" maxLength={120} defaultValue={initialSearch} />
       </label>
       <label class="field">
         <span>{text.status}</span>
