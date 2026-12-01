@@ -27,15 +27,15 @@ export function Toast({ children }: { children: ComponentChildren }) {
   return <p class="toast" role="status">{children}</p>
 }
 
-export function Sheet({ title, open, onClose, children }: {
-  title: string; open: boolean; onClose: () => void; children: ComponentChildren
+export function Sheet({ title, open, onClose, children, busy }: {
+  title: string; open: boolean; onClose: () => void; children: ComponentChildren; busy?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (open) dialog.current?.showModal()
     else dialog.current?.close()
   }, [open])
-  return <dialog ref={dialog} class="sheet" aria-label={title} onClose={onClose}>
+  return <dialog ref={dialog} class="sheet" aria-label={title} onClose={onClose} onCancel={event => { if (busy) event.preventDefault() }}>
     <h2>{title}</h2>
     {children}
   </dialog>

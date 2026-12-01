@@ -23,3 +23,12 @@ The independent review found that activating an update could strand older tabs o
 - The production PWA suite passed 4/4 across 375×812 and 1280×800. Chromium DevTools reported zero installability errors. The tests verified the offline shell and network-only API and R2 paths.
 - Android emulator WebView loaded the shell offline and showed a connection message. Auth remained unavailable offline. Chromium desktop supplied the installability evidence.
 - Total client assets measured 18,865 bytes JS and 3,870 bytes CSS gzip. CR-008 checkout retry and future identity-scoped draft behavior remain open.
+
+## 2026-12-02 — Phase P1, P1-S01 tenant management
+
+The independent implementation review passed after moving D1 precondition errors to the tenant router's error handler. An injected failure after the suspension audit insert returned 403 and rolled back both the audit and status update.
+
+- Workerd passed 5 tenant tests and 32 targeted tests including auth, host and subscription suites. TypeScript passed, and the complete Workerd suite passed 67/67 in parallel and serial.
+- Chromium passed both tenant journeys at 375×812 and 1280×800, and all 24 integrated tests. The journey verified create, edit, suspend, reactivate and sign-in through the shop and app hosts.
+- The build measured 22.98 kB JS and 4.68 kB CSS gzip for the admin client.
+- New shops use a unique normalized code as an at-most-once guard. A duplicate responds with 409 and leaves the original shop and credentials intact. CR-006 production auth hardening and the P0-S04 required review remain open.

@@ -1,0 +1,75 @@
+.shop-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.shop-filters {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 24px 0 18px;
+}
+.shop-filters .field { margin: 0; }
+.shop-search { flex: 1 1 12rem; }
+.field select {
+  background: var(--color-ground);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  min-height: 46px;
+  padding: 9px 12px;
+}
+.shop-checkbox {
+  align-items: center;
+  display: flex;
+  font-size: .875rem;
+  gap: 8px;
+  min-height: 44px;
+}
+.shop-checkbox input { accent-color: var(--color-brand); block-size: 1.15rem; inline-size: 1.15rem; }
+.shop-list { display: grid; gap: 8px; }
+.shop-row {
+  align-items: center;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  text-align: start;
+  width: 100%;
+}
+.shop-row:hover { border-color: var(--color-brand); }
+.shop-row-name, .shop-row-plan { display: grid; }
+.shop-row-name strong, .shop-details dd { overflow-wrap: anywhere; }
+.shop-row-name small, .shop-row-plan time, .shop-hint { color: var(--color-muted); }
+.shop-row-plan { font-size: .875rem; }
+.shop-row-plan time { font-variant-numeric: tabular-nums; }
+.shop-status {
+  border-radius: 999px;
+  display: inline-block;
+  font-size: .75rem;
+  font-weight: 650;
+  padding: 4px 9px;
+}
+.shop-status.active { background: var(--color-accent-soft); color: var(--color-ink); }
+.shop-status.suspended { background: var(--color-warning-soft); color: var(--color-warning); }
+.shop-page-next, .shop-list-error, .shop-form, .shop-details, .shop-confirm { margin-top: 16px; }
+.shop-hint { font-size: .875rem; }
+.shop-details { display: grid; gap: 12px; }
+.shop-details > div { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.shop-details dt { color: var(--color-muted); }
+.shop-details a { color: var(--color-brand); text-decoration: underline; text-underline-offset: 3px; }
+.shop-sheet-actions { flex-wrap: wrap; justify-content: flex-start; }
+.shop-confirm { margin-bottom: 6px; }
+.shop-error, .shop-danger { color: var(--color-danger); }
+.shop-error, .shop-list-error .button { margin-top: 8px; }
+
+@media (max-width: 520px) {
+  .shop-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .shop-row-plan { grid-row: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+}
+
+.sheet:has(.shop-form, .shop-details, .shop-confirm) {
+  max-block-size: min(90dvh, 760px);
+  overflow-y: auto;
+}

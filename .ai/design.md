@@ -33,3 +33,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 - The standalone Sellora manifest uses the shell's light ground and a maskable fern storefront icon.
 - The update notice appears below the top bar. Reload requires an explicit button press. Other tabs retain access to public chunks from the preceding build.
 - Offline reload restores the public shell and shows the existing connection failure state until the app can verify the session.
+
+## 2026-12-02 — P1-S01 shop management
+
+- The admin shop directory uses the shell's bordered rows and status colors. Filters wrap on narrow screens. Shop details and forms use the same bottom sheet, with a separate confirmation view before suspension or reactivation.
+- The first admin password stays in the create form and is discarded when that form closes. Shop status and detail fields come from the API.

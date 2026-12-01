@@ -2,7 +2,7 @@ import { computed, effect, signal } from '@preact/signals'
 import { en } from '../i18n/en'
 import { bn } from '../i18n/bn'
 
-const language = signal(localStorage.getItem('sellora-language') === 'bn' ? 'bn' : 'en')
+export const language = signal(localStorage.getItem('sellora-language') === 'bn' ? 'bn' : 'en')
 export const copy = computed(() => language.value === 'bn' ? bn : en)
 export const toggleLanguage = () => { language.value = language.value === 'en' ? 'bn' : 'en' }
 

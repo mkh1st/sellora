@@ -1,7 +1,6 @@
 import type { MiddlewareHandler } from 'hono'
 import type { App } from '../env'
-
-const reserved = new Set(['www', 'app', 'admin', 'api', 'static', 'assets', 'mail', 'ftp', 'cdn', 'dev', 'staging', 'test'])
+import { isShopCode } from '../../shared/shop-code'
 
 export type RequestHost = { kind: 'root' | 'app' | 'admin' } | { kind: 'tenant'; subdomain: string }
 
@@ -17,7 +16,7 @@ export function parseHost(authority: string, rootDomain: string): RequestHost | 
   const subdomain = name.slice(0, -(root.length + 1))
   if (subdomain === 'www') return { kind: 'root' }
   if (subdomain === 'admin' || subdomain === 'app') return { kind: subdomain }
-  if (reserved.has(subdomain) || !/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(subdomain)) return null
+  if (!isShopCode(subdomain)) return null
   return { kind: 'tenant', subdomain }
 }
 

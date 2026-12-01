@@ -1,4 +1,4 @@
-import { Router, useLocation } from 'preact-iso'
+import { lazy, Router, useLocation } from 'preact-iso'
 import { ChartNoAxesColumn, House, Menu, Package, ShoppingCart, Store } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { hasPermission } from '../../shared/roles'
@@ -6,6 +6,8 @@ import { Button, Empty, ListRow } from '../components/ui'
 import { copy } from '../lib/i18n'
 import { subscription } from '../lib/store'
 import type { SessionUser } from '../lib/store'
+
+const Shops = lazy(() => import('./admin/shops'))
 
 export default function Workspace({ user, signOut, busy, error }: {
   user: SessionUser; signOut: () => void; busy: boolean; error: boolean
@@ -40,7 +42,8 @@ export default function Workspace({ user, signOut, busy, error }: {
       {warning && <p class="subscription" role="status">{warning}</p>}
       {status !== 'suspended' && <Router>
         <RoutePanel path="/" title={text.home}>{text.ready}</RoutePanel>
-        {items.map(item => <RoutePanel key={item.url} path={item.url} title={item.label}>
+        {items.map(item => item.url === '/shops' ? <Shops key={item.url} path={item.url} /> :
+          <RoutePanel key={item.url} path={item.url} title={item.label}>
           {item.url === '/dashboard' ? text.ready : item.url === '/more'
             ? <ul class="account-list"><ListRow>{text.account}<strong>{user.name}</strong></ListRow></ul>
             : text.pending}

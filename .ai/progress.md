@@ -222,3 +222,21 @@ P0-S07 PWA verified: Chromium native installability with zero reported issues, o
 - `review_report.md`
 
 ---
+
+## 2026-12-01 18:06 UTC — Phase P1: Subscriptions: extend monthly/yearly, history, admin dashboard
+
+**Status**: 🔄 in progress
+**Next action**: Do step P1-S02 — start with: POST /api/admin/tenants/:id/subscription: guard current period and actor, then commit renewal, payment, audit and subscription.renew replay record together (pla
+
+### Notes
+P1-S01 tenant management committed after independent review. Targeted Workerd 32/32 and full 67/67, Chromium 24/24 including both tenant journeys, build 22.98 kB JS and 4.68 kB CSS gzip. Local provisioning, both shop entry hosts, suspension and reactivation verified. Production auth hardening remains open. Next P1-S02 renewal.
+
+### Files changed
+- `src/worker/routes/admin/tenants.ts`
+- `src/shared/shop-code.ts`
+- `src/client/pages/admin`
+- `tests/worker/admin-tenants.test.ts`
+- `tests/e2e/admin-tenants.spec.ts`
+- `review_report.md`
+
+---
