@@ -123,3 +123,26 @@ P0-S03: classify configured host authority, ignore forwarded host and tenant hin
 - `tests/worker/host.test.ts`
 
 ---
+
+## 2026-12-01 13:06 UTC — Phase P0: Tenant status + subscription gate
+
+**Status**: 🔄 in progress
+**Next action**: Do step P0-S05 — start with: tenant middleware: status suspended → 403 TENANT_SUSPENDED (except /api/auth/me so the UI can explain)
+
+### Notes
+Implemented host-scoped login, me and logout, PBKDF2-SHA256, hashed rotating sessions with sliding expiry, normalized per-IP/login limit and role guard. Tests: 29/29 targeted workerd, 51/51 npm check, 8/8 Chromium (375x812 and 1280x800), build 5.03 kB JS and 2.43 kB CSS gzip. Security gate 1 host/session scope and cross-tenant denial tested; 2 public credential endpoints, authenticated me and fail-closed permission matrix; 3 Valibot before writes, denied credentials update only the rate-limit record; 4 no money or quantity operations; 5 session rotation/reset atomic with current account and tenant rechecked; 6 no business replay operations; 7 token digest, cookie isolation, expiry and logout verified; 8 salted PBKDF2, constant-time verification and normalized throttling; 9 projected DTOs and generic errors; 10 existing headers verified by neighbouring suite, no stored URL inputs. Direct denial verified on the intact Worker. Deliberate tenant-guard removal, production ingress and independent P0-S04 review remain unverified. Subscription grace stays at P0-S05.
+
+### Files changed
+- `src/worker/index.ts`
+- `src/worker/env.ts`
+- `src/worker/lib/password.ts`
+- `src/worker/lib/session.ts`
+- `src/worker/middleware/auth.ts`
+- `src/worker/middleware/tenant.ts`
+- `src/worker/middleware/guard.ts`
+- `src/worker/routes/auth.ts`
+- `src/shared/roles.ts`
+- `tests/worker/auth.test.ts`
+- `tests/e2e/auth.spec.ts`
+
+---

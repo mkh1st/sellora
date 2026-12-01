@@ -13,9 +13,11 @@ export type TenantRow = {
   timezone: string
 }
 
+export type SessionUser = { id: number; name: string; role: string; tenantId: number | null }
+
 export type App = {
   Bindings: Bindings
-  Variables: { host: RequestHost; tenant: TenantRow | null; tenantId: number | null }
+  Variables: { host: RequestHost; tenant: TenantRow | null; tenantId: number | null; user: SessionUser | null; sessionId: string | null; sessionTenant: TenantRow | null }
 }
 
 declare global {
