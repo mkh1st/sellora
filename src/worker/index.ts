@@ -16,8 +16,21 @@ app.use('*', async (c, next) => {
 })
 
 app.use('/api/*', resolveHost, authenticate, resolveTenant, refreshSession)
+app.use('/files/*', resolveHost, resolveTenant)
 app.route('/api/auth', auth)
 app.get('/api/health', (c) => c.json(c.var.tenant ? { ok: true, tenant: c.var.tenant.subdomain } : { ok: true }))
+app.get('/files/:key', async (c) => {
+  const tenantId = c.var.tenantId
+  const key = c.req.param('key')
+  if (tenantId === null || key === '.' || key === '..' || !/^[a-zA-Z0-9._-]{1,128}$/.test(key)) {
+    return c.json({ error: 'NOT_FOUND', message: 'Not found' }, 404)
+  }
+  const obj = await c.env.BUCKET.get(`tenants/${tenantId}/${key}`)
+  if (!obj) return c.json({ error: 'NOT_FOUND', message: 'Not found' }, 404)
+  c.header('Content-Type', obj.httpMetadata?.contentType ?? 'application/octet-stream')
+  c.header('ETag', obj.httpEtag)
+  return c.body(obj.body, 200)
+})
 app.notFound((c) => c.json({ error: 'NOT_FOUND', message: 'Not found' }, 404))
 app.onError((_error, c) => c.json({ error: 'INTERNAL_ERROR', message: 'Internal server error' }, 500))
 

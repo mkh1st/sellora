@@ -1,4 +1,4 @@
-# Plan — Shop POS & Inventory SaaS (Vite + Hono + D1)
+# Plan — Sellora (Vite + Hono + D1)
 
 Written 2026-12-01. This is the design law for the project. `ledger.json` says what is next; this file says how it must be.
 Sections are referenced from ledger steps as `plan §N`.
@@ -270,7 +270,7 @@ Checkpoints for independent review (about every 2 steps): after P0-S03, P0-S05, 
 
 | # | Question | Default used |
 |---|---|---|
-| Q1 | Production root domain and app/brand name? | `ROOT_DOMAIN` env var; placeholder name "Shop POS" |
+| Q1 | Production root domain and app/brand name? | `ROOT_DOMAIN` env var; brand name "Sellora" |
 | Q2 | Cost method for profit: last purchase price or moving weighted average? | moving weighted average per variant |
 | Q3 | Allow selling more than stock (negative stock)? | allowed, with a warning; shop setting can turn it off |
 | Q4 | What happens when a subscription expires? | 7-day grace with banner, then read-only (no new sales/purchases) until renewed |

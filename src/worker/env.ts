@@ -2,6 +2,7 @@ import type { RequestHost } from './middleware/host'
 
 type Bindings = {
   DB: D1Database
+  BUCKET: R2Bucket
   ROOT_DOMAIN: string
 }
 

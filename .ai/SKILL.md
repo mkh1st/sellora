@@ -1,9 +1,9 @@
 ---
-name: shop-pos-inventory
+name: sellora
 description: How to build in this repo (Hono + D1 + Preact on one Cloudflare Worker) — tenant scoping, money/qty, batch writes, routes, client pages, tests. Read before writing any code here.
 ---
 
-# SKILL — building the Shop POS & Inventory SaaS
+# SKILL — building Sellora
 
 Design law: `.ai/plan.md`. This file is the *how*. Copy these shapes; do not invent new ones.
 

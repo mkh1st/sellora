@@ -1,4 +1,4 @@
-# Design ledger — Shop POS & Inventory
+# Design ledger — Sellora
 
 Every UI step appends here: what was decided, tokens added, component made, where the pattern came from. Agents read
 this before UI work so the app stays one system. Base direction: `plan.md §8`; references:

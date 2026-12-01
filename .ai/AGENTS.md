@@ -11,3 +11,6 @@ Files that depend on global state and must run serially (`npx vitest run <file> 
 - (none yet)
 
 Any other failure under parallel runs is real — re-run that file serially to tell flaky from real.
+
+## Review reports (`review_report.md`)
+`review_report.md` is append-only. Never remove or overwrite old data—always append new review reports according to phase/step and date.

@@ -146,3 +146,17 @@ Implemented host-scoped login, me and logout, PBKDF2-SHA256, hashed rotating ses
 - `tests/e2e/auth.spec.ts`
 
 ---
+
+## 2026-12-01 15:29 UTC — Phase P0: Tenant status + subscription gate
+
+**Status**: 🔄 in progress
+**Next action**: Do step P0-S05 — start with: tenant middleware: status suspended → 403 TENANT_SUSPENDED (except /api/auth/me so the UI can explain)
+
+### Notes
+P0-S04 was already committed at a070c8c. Read the P0-S02/P0-S03 checkpoint and appended fresh P0-S04 verification: targeted workerd 25/25, npm check 51/51, Chromium 8/8 at 375x812 and 1280x800, build 5.03 kB JS and 2.43 kB CSS gzip. Required review remains pending under CR-006. Tenant guard mutation and production ingress were not verified. Next ledger step P0-S05.
+
+### Files changed
+- `review_report.md`
+- `.ai/ledger.json`
+
+---

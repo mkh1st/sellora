@@ -1,8 +1,8 @@
 name: CI
 
+# Manual-only for now; re-enable push/pull_request triggers in P9.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

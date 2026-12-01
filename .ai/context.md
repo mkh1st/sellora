@@ -1,4 +1,4 @@
-# Project Context — Shop POS & Inventory SaaS
+# Project Context — Sellora (Shop POS & Inventory SaaS)
 
 **Read at every session start, together with `.ai/ledger.json` (source of truth for what is next).**
 
