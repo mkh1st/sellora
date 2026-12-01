@@ -1,0 +1,65 @@
+import { Router, useLocation } from 'preact-iso'
+import { ChartNoAxesColumn, House, Menu, Package, ShoppingCart, Store } from 'lucide-preact'
+import type { ComponentChildren } from 'preact'
+import { hasPermission } from '../../shared/roles'
+import { Button, Empty, ListRow } from '../components/ui'
+import { copy } from '../lib/i18n'
+import { subscription } from '../lib/store'
+import type { SessionUser } from '../lib/store'
+
+export default function Workspace({ user, signOut, busy, error }: {
+  user: SessionUser; signOut: () => void; busy: boolean; error: boolean
+}) {
+  const text = copy.value
+  const { path } = useLocation()
+  const permits = (permission: Parameters<typeof hasPermission>[1]) => hasPermission(user.role, permission)
+  const status = subscription.value
+  const items = [
+    { url: '/dashboard', label: text.home, icon: House },
+    ...(permits('catalog.view') ? [{ url: '/products', label: text.products, icon: Package }] : []),
+    ...(status !== 'read-only' && permits('pos.sell') ? [{ url: '/pos', label: text.sell, icon: ShoppingCart }] : []),
+    ...(permits('reports.view') ? [{ url: '/reports', label: text.reports, icon: ChartNoAxesColumn }] : []),
+    ...(permits('tenant.manage') ? [{ url: '/shops', label: text.shops, icon: Store }] : []),
+    { url: '/more', label: text.more, icon: Menu },
+  ]
+  const selected = items.findIndex(item => item.url === (path === '/' ? '/dashboard' : path))
+  const warning = status === 'suspended' ? text.suspended : status === 'read-only' ? text.readOnly :
+    status?.startsWith('grace;') ? text.grace(status.slice(6)) : null
+
+  return <div class="workspace">
+    {status !== 'suspended' && <aside class="sidebar">
+      <nav aria-label={text.navigation} style={{ '--nav-index': selected, '--nav-count': items.length }}>
+        <span class="nav-pill" hidden={selected < 0} aria-hidden="true" />
+        {items.map(({ url, label, icon: Icon }, index) =>
+          <a key={url} href={url} aria-current={index === selected ? 'page' : undefined} class={url === '/pos' ? 'sell' : undefined}>
+            <Icon size={19} aria-hidden="true" /><span>{label}</span>
+          </a>)}
+      </nav>
+    </aside>}
+    <main class="workspace-content">
+      {warning && <p class="subscription" role="status">{warning}</p>}
+      {status !== 'suspended' && <Router>
+        <RoutePanel path="/" title={text.home}>{text.ready}</RoutePanel>
+        {items.map(item => <RoutePanel key={item.url} path={item.url} title={item.label}>
+          {item.url === '/dashboard' ? text.ready : item.url === '/more'
+            ? <ul class="account-list"><ListRow>{text.account}<strong>{user.name}</strong></ListRow></ul>
+            : text.pending}
+        </RoutePanel>)}
+        <RoutePanel default title={text.workspace}>{text.missing}</RoutePanel>
+      </Router>}
+      <div class="account-action">
+        <Button onClick={signOut} disabled={busy}>{text.signOut}</Button>
+        {error && <p role="alert">{text.unavailable}</p>}
+      </div>
+    </main>
+  </div>
+}
+
+function RoutePanel({ title, children }: {
+  title: string; children: ComponentChildren; path?: string; default?: boolean
+}) {
+  return <section class="route-panel">
+    <h2>{title}</h2>
+    {typeof children === 'string' ? <Empty>{children}</Empty> : children}
+  </section>
+}

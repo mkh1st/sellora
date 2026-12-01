@@ -181,3 +181,21 @@ P0-S05 verified: Dhaka date boundaries, seven-day grace and read-only session ac
 - `.ai/plan.md`
 
 ---
+
+## 2026-12-01 17:56 UTC — Phase P0: PWA: manifest, icons, service worker (app shell)
+
+**Status**: 🔄 in progress
+**Next action**: Do step P0-S07 — start with: public/manifest.webmanifest (name from Q1, start_url /, display standalone, theme colour from tokens, maskable icons)
+
+### Notes
+P0-S06 responsive Sellora shell verified: Chromium shell 10/10 and integration 22/22; zero initial layout shift for the three sign-in variants. TypeScript and Workerd 62/62; build within budget. Android emulator WebView login, Sell navigation and sign-out passed. Evidence: .wrangler/p0-s06-evidence/android-login.png and android-shell.png. Review fixed session retry and current-page labeling.
+
+### Files changed
+- `.ai/design.md`
+- `.ai/plan.md`
+- `src/client/main.tsx`
+- `src/client/styles.css`
+- `tests/e2e/shell.spec.ts`
+- `review_report.md`
+
+---

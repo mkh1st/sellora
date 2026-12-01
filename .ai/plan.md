@@ -184,7 +184,7 @@ Server checks every permission (fail closed). The client only hides UI. A tenant
 
 ## §8 UX and design direction (mobile first)
 
-Read `C:\Users\Laptop Point\.claude\design-references.md` before UI work; design notes go to `.ai/design.md`.
+Read `.ai/design.md` before UI work and record new design decisions there.
 
 - **Phone layout:** top bar (shop name, sync dot), content, **bottom nav with 5 items**: Home · Sell · Products ·
   Reports · More. The **Sell** button is the centre, raised; the active indicator is one sliding pill (no colour swap).

@@ -1,0 +1,17 @@
+# Review Report Log
+
+## 2026-12-01 — Phase P0, P0-S05 subscription gate
+
+The independent review found that a suspended shop could renew its cookie by checking session status. The status read now skips renewal. The regression failed before the fix on both shop and app hosts and passed afterward. The re-review passed.
+
+- Workerd passed 27/27 targeted subscription, auth and host tests. The full suite passed 62/62 in parallel and serial.
+- Chromium passed 12/12 subscription, auth and journey tests across 375×812 and 1280×800.
+- The production build preserved its configured domain. CR-007 renewal and live ingress remain open.
+
+## 2026-12-01 — Phase P0, P0-S06 app shell
+
+The independent review found that a failed session check could leave the app or admin screen blank. The shell now shows a retry action and clears stale session UI. Chromium verified recovery. Disabled business navigation stays available for read-only browsing where permitted, and Sell is hidden after expiration.
+
+- Chromium passed 10/10 shell tests across 375×812 and 1280×800, with zero initial cumulative layout shift in the three sign-in variants. The combined subscription, shell, auth and journey run passed 22/22.
+- TypeScript and 62 Workerd tests passed. The shell build remained within the 60 kB JS and 15 kB CSS gzip budgets.
+- Android emulator verified sign-in, Sell navigation and sign-out through a temporary WebView harness. Login and shell screenshots are in .wrangler/p0-s06-evidence.

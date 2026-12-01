@@ -20,3 +20,10 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 | 2026-12-01 | Bottom nav: Home · Sell (raised centre) · Products · Reports · More; one sliding pill indicator | design-references "Navigation Tabs V10" |
 | 2026-12-01 | Motion via `motion` vanilla `animate()` + CSS, not React framer-motion components (bundle budget) | plan D-004 |
 | 2026-12-01 | P0-S01 uses a single responsive heading and Tailwind defaults to verify SPA rendering | scaffold browser journey |
+
+## 2026-12-01 — P0-S06 app shell
+
+- The shop sign-in uses a single solid card and fern accent. The top bar reserves its height while the session loads. Reusable buttons and inputs keep a 44 px minimum target, while form feedback has reserved space.
+- Tailwind tokens define light ground `#f4f6f2`, dark ground `#101813`, fern `#176745`, radius 14/20 px and semantic state colors. Inter and Hind Siliguri are preferred when installed. The system font stack serves as the fallback without a network request.
+- Mobile navigation uses an elevated Sell icon and one sliding pill. Desktop uses the same links in a sidebar. Sheets use native dialog focus handling. CSS motion runs for 180 ms and becomes instant when reduced motion is requested.
+- That direction incorporates the useful reference patterns here so contributors can work without the home-directory reference file.
