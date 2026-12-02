@@ -9,6 +9,7 @@ import type { SessionUser } from '../lib/store'
 
 const Shops = lazy(() => import('./admin/shops'))
 const AdminDashboard = lazy(() => import('./admin/dashboard'))
+const Settings = lazy(() => import('./settings'))
 
 export default function Workspace({ user, signOut, busy, error }: {
   user: SessionUser; signOut: () => void; busy: boolean; error: boolean
@@ -45,11 +46,11 @@ export default function Workspace({ user, signOut, busy, error }: {
         {permits('tenant.manage') ? <AdminDashboard path="/" /> : <RoutePanel path="/" title={text.home}>{text.ready}</RoutePanel>}
         {items.map(item => item.url === '/shops' ? <Shops key={item.url} path={item.url} /> :
           item.url === '/dashboard' && permits('tenant.manage') ? <AdminDashboard key={item.url} path={item.url} /> :
+          item.url === '/more' ? <MorePanel key={item.url} path={item.url} name={user.name} showSettings={permits('shop.manage')} /> :
           <RoutePanel key={item.url} path={item.url} title={item.label}>
-          {item.url === '/dashboard' ? text.ready : item.url === '/more'
-            ? <ul class="account-list"><ListRow>{text.account}<strong>{user.name}</strong></ListRow></ul>
-            : text.pending}
+          {item.url === '/dashboard' ? text.ready : text.pending}
         </RoutePanel>)}
+        {permits('shop.manage') ? [<Settings key="/settings" path="/settings" />] : []}
         <RoutePanel default title={text.workspace}>{text.missing}</RoutePanel>
       </Router>}
       <div class="account-action">
@@ -66,5 +67,16 @@ function RoutePanel({ title, children }: {
   return <section class="route-panel">
     <h2>{title}</h2>
     {typeof children === 'string' ? <Empty>{children}</Empty> : children}
+  </section>
+}
+
+function MorePanel({ name, showSettings }: { name: string; showSettings: boolean; path?: string }) {
+  const text = copy.value
+  return <section class="route-panel">
+    <h2>{text.more}</h2>
+    <ul class="account-list">
+      <ListRow>{text.account}<strong>{name}</strong></ListRow>
+      {showSettings && <li><a class="button" href="/settings">{text.shopSettings}</a></li>}
+    </ul>
   </section>
 }

@@ -40,3 +40,11 @@ Independent review found that a pending tab could generate a fresh reference aft
 - Workerd passed 5 renewal checks, 13 targeted checks with neighboring suites, and 72 P1 checks in parallel and serial. Verified month-end, leap year, the Dhaka date boundary, separate timezone classification, actor and payload-bound replay, concurrent renewals, and rollback on audit failure.
 - Chromium passed 4 targeted renewal checks and 28 integrated checks at 375×812 and 1280×800. Reload and cross-tab retry each recovered one real local payment and restored shop access.
 - The build stayed within budget at 26.34 kB JS and 5.03 kB CSS gzip. Production auth hardening and the P0-S04 review remain open.
+
+## 2026-12-02 — Phase P2, P2-S01 shop and receipt settings
+
+Independent review found that the draft logo parser accepted metadata without image data. PNG, JPEG and WebP now require bounded image-bearing structure, and the browser decodes and re-encodes uploads. Re-review passed.
+
+- Workerd passed 3 settings tests, 11 targeted checks with subscription neighbors and 75 full checks. Invalid formats, oversized or metadata-only logos, protected fields and denied roles leave the shop row unchanged.
+- Chromium passed 8/8 settings and journey checks across 375×812 and 1280×800. It verified resizing 640×320 PNG to 256×128 WebP, live receipt preview, compact logo omission, and persisted settings on reload.
+- The More route no longer crashes while rendering account markup. Physical printing and production deployment were outside this verification.

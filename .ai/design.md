@@ -43,3 +43,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - The platform home shows subscription counts and the next seven days of active expiries. The list links to the shop directory with the shop code prefilled.
 - The shop detail sheet combines payment history with the manual renewal form. The form shows the current expiry and distinguishes a recorded payment from an uncertain response. A browser stores only the scoped retry reference and fingerprint. The server owns the recorded payment and resulting dates.
+
+## 2026-12-02 — P2-S01 shop settings
+
+- Shop settings are grouped into profile, receipt, and shop preferences. The form uses the existing controls and live validation. The paper preview sits beside the form on desktop and below it on smaller screens.
+- The preview uses a sample transaction, the shop's receipt language, and the selected paper width and invoice layout. Images are checked and resized to WebP before being stored. The SPA allows data URLs only as images.

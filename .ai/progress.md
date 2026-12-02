@@ -259,3 +259,22 @@ P1-S02 renewal, history and dashboard complete. Atomic current-period extension 
 - `review_report.md`
 
 ---
+
+## 2026-12-02 00:41 UTC — Phase P2: Users & roles within a shop
+
+**Status**: 🔄 in progress
+**Next action**: Do step P2-S02 — start with: routes/users.ts CRUD (no hard delete); role super_admin never assignable here
+
+### Notes
+P2-S01 settings and live receipt preview verified. Workerd 11 targeted and 75 full; Chromium 8 at both widths; TypeScript and build passed. Independent review fixed metadata-only logo acceptance. Next P2-S02 shop users and roles.
+
+### Files changed
+- `src/worker/routes/settings.ts`
+- `src/shared/settings.ts`
+- `src/shared/logo.ts`
+- `src/client/pages/settings`
+- `tests/worker/settings.test.ts`
+- `tests/e2e/settings.spec.ts`
+- `review_report.md`
+
+---

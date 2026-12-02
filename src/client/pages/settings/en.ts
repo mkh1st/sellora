@@ -1,0 +1,16 @@
+export const en = {
+  title: 'Shop settings', profile: 'Shop profile', receipt: 'Receipts', preferences: 'Shop preferences',
+  shopName: 'Shop name', logo: 'Shop logo', removeLogo: 'Remove logo', address: 'Address', mobile: 'Mobile number',
+  receiptSize: 'Receipt size', invoiceTemplate: 'Invoice template', invoicePrefix: 'Invoice prefix',
+  invoiceFooter: 'Receipt footer', timezone: 'Timezone', locale: 'Shop language',
+  allowNegativeStock: 'Allow negative stock', negativeStockHint: 'Allow a sale when recorded stock is insufficient.',
+  logoHint: 'PNG, JPEG or WebP. The logo is resized to fit the receipt.', resizing: 'Preparing logo',
+  badLogo: 'Choose a valid PNG, JPEG or WebP image.', save: 'Save settings', saved: 'Shop settings saved.',
+  changed: 'Shop access changed. Reload the page to check your settings.',
+  invalid: 'Check the highlighted settings and try again.', readOnly: 'Settings are read-only while the subscription is expired.',
+  loadError: 'Shop settings could not be loaded.', saveError: 'Shop settings could not be saved. Try again.',
+  classic: 'Classic', compact: 'Compact', detailed: 'Detailed',
+  preview: 'Receipt preview', sample: 'Sample receipt', blankShop: 'Your shop',
+  item: 'Sample item', qty: 'Qty', total: 'Total', paid: 'Paid', invoice: 'Invoice',
+  paymentMethod: 'Cash', mobileReceipt: 'Mobile',
+}
