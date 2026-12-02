@@ -278,3 +278,20 @@ P2-S01 settings and live receipt preview verified. Workerd 11 targeted and 75 fu
 - `review_report.md`
 
 ---
+
+## 2026-12-02 09:25 UTC — Phase P3: Catalog items CRUD (category, brand, unit, attribute + values)
+
+**Status**: 🔄 in progress
+**Next action**: Do step P3-S01 — start with: routes/catalog.ts: GET ?type=, POST, PATCH, DELETE (409 IN_USE when referenced)
+
+### Notes
+P2-S02 staff administration and self-service credentials verified. Targeted Workerd 12/12, full parallel and serial 79/79, Chromium 10/10 at both widths, build within budget. Independent review fixed stale-form permissions. Next P3-S01; P4-S01 also now eligible.
+
+### Files changed
+- `src/worker/routes/users.ts`
+- `src/client/pages/users`
+- `tests/worker/users.test.ts`
+- `tests/e2e/users.spec.ts`
+- `review_report.md`
+
+---

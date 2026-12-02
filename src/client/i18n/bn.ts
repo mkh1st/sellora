@@ -4,7 +4,7 @@ export const bn: typeof en = {
   signIn: 'সাইন ইন', signOut: 'সাইন আউট', login: 'ইমেইল অথবা ফোন', password: 'পাসওয়ার্ড', shopCode: 'দোকানের কোড',
   tenantAccount: 'দোকানের কর্মক্ষেত্র', appAccount: 'আপনার দোকান খুঁজুন', adminAccount: 'প্ল্যাটফর্ম প্রশাসন',
   home: 'হোম', sell: 'বিক্রি', products: 'পণ্য', reports: 'প্রতিবেদন', more: 'আরও', shops: 'দোকান',
-  shopSettings: 'দোকানের সেটিংস', account: 'অ্যাকাউন্ট', workspace: 'কর্মক্ষেত্র', navigation: 'প্রধান নেভিগেশন',
+  shopSettings: 'দোকানের সেটিংস', staff: 'কর্মী', changePassword: 'পাসওয়ার্ড পরিবর্তন করুন', account: 'অ্যাকাউন্ট', workspace: 'কর্মক্ষেত্র', navigation: 'প্রধান নেভিগেশন',
   dark: 'ডার্ক মোড', light: 'লাইট মোড', language: 'English', loading: 'সেলোরা লোড হচ্ছে',
   invalid: 'ইমেইল অথবা ফোন, দোকানের কোড এবং পাসওয়ার্ড পরীক্ষা করুন।', rateLimit: 'অনেকবার চেষ্টা করা হয়েছে। পরে আবার চেষ্টা করুন।',
   unavailable: 'সেলোরা চালু নেই। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।', retry: 'আবার চেষ্টা করুন',

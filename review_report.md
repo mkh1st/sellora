@@ -48,3 +48,11 @@ Independent review found that the draft logo parser accepted metadata without im
 - Workerd passed 3 settings tests, 11 targeted checks with subscription neighbors and 75 full checks. Invalid formats, oversized or metadata-only logos, protected fields and denied roles leave the shop row unchanged.
 - Chromium passed 8/8 settings and journey checks across 375×812 and 1280×800. It verified resizing 640×320 PNG to 256×128 WebP, live receipt preview, compact logo omission, and persisted settings on reload.
 - The More route no longer crashes while rendering account markup. Physical printing and production deployment were outside this verification.
+
+## 2026-12-02 — Phase P2, P2-S02 shop users and roles
+
+Independent review found that sending unchanged fields from a stale staff form could overwrite newer permissions. The form now submits only changed fields. Re-review passed.
+
+- Workerd passed 12 targeted checks and 79 full checks in parallel and serial. The tests cover cross-tenant targets, exact origin, concurrent demotion, credential and status revocation, and audit rollback.
+- Chromium passed 10/10 users, settings and journey checks at 375×812 and 1280×800. It exercised staff creation, role-gated navigation, password reset, self-service password change and deactivation.
+- TypeScript and the build passed. Production authentication hardening and the earlier P0-S04 review remain open.

@@ -48,3 +48,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - Shop settings are grouped into profile, receipt, and shop preferences. The form uses the existing controls and live validation. The paper preview sits beside the form on desktop and below it on smaller screens.
 - The preview uses a sample transaction, the shop's receipt language, and the selected paper width and invoice layout. Images are checked and resized to WebP before being stored. The SPA allows data URLs only as images.
+
+## 2026-12-02 — P2-S02 staff access
+
+- More links shop staff to their own password form and shop admins to the staff directory. Rows display account role and status. The directory uses the existing modal sheet for adding, editing, and resetting staff accounts.
+- The password forms explain session revocation and use browser password-manager hints. An incorrect current password returns feedback in place. A successful password change sends the user back to sign-in.

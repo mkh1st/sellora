@@ -1,0 +1,28 @@
+.staff-heading, .staff-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.staff-heading { justify-content: space-between; align-items: center; }
+.staff-actions { justify-content: flex-start; }
+.staff-list { display: grid; gap: 8px; margin-top: 16px; }
+.staff-row { text-align: start; cursor: pointer; width: 100%; align-items: center; }
+.staff-row:hover { border-color: var(--color-brand); }
+.staff-row > span { min-width: 0; display: grid; }
+.staff-row :is(strong, small) { overflow-wrap: anywhere; }
+.staff-row small, .staff-hint { color: var(--color-muted); }
+.staff-summary { justify-items: end; gap: 4px; font-size: .875rem; flex-shrink: 0; }
+.staff-pill { border-radius: 999px; font-size: .75rem; padding: 4px 9px; }
+.staff-pill.active { background: var(--color-accent-soft); color: var(--color-ink); }
+.staff-pill.inactive { background: var(--color-warning-soft); color: var(--color-warning); }
+.staff-message, .staff-form, .staff-success { margin-top: 16px; }
+.staff-message p, .staff-hint, .staff-error { margin-bottom: 10px; }
+.staff-error { color: var(--color-danger); }
+.staff-success { color: var(--color-brand); }
+.staff-form select {
+  background: var(--color-ground);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  min-height: 46px;
+  padding: 9px 12px;
+}
+.staff-check { display: flex; gap: 8px; min-height: 44px; align-items: center; }
+.staff-check input { width: 18px; height: 18px; accent-color: var(--color-brand); }
+.staff-password { max-width: 28rem; }
+.sheet:has(.staff-form) { max-block-size: min(90dvh, 680px); overflow-y: auto; }

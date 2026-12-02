@@ -1,16 +1,16 @@
 {
   "project": "Sellora",
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
-  "current_phase": "P2",
+  "current_phase": "P3",
   "current_task": {
-    "id": "P2-S02",
-    "title": "Users & roles within a shop",
-    "details": "The shop admin adds users (name, mobile/email, password, role manager|salesman|shop_admin), edits, deactivates and resets passwords; a shop always keeps one active shop_admin.",
-    "next_action": "Do step P2-S02 — start with: routes/users.ts CRUD (no hard delete); role super_admin never assignable here",
+    "id": "P3-S01",
+    "title": "Catalog items CRUD (category, brand, unit, attribute + values)",
+    "details": "One small API and one screen with tabs manage categories, brands, units and attributes with values; inline quick-add from product form.",
+    "next_action": "Do step P3-S01 — start with: routes/catalog.ts: GET ?type=, POST, PATCH, DELETE (409 IN_USE when referenced)",
     "files": [
-      "src/worker/routes/users.ts",
-      "src/client/pages/users/*",
-      "tests/worker/users.test.ts"
+      "src/worker/routes/catalog.ts",
+      "src/client/pages/catalog/*",
+      "tests/worker/catalog.test.ts"
     ],
     "notes": []
   },
@@ -796,9 +796,9 @@
       "id": "P2-S02",
       "phase": "P2",
       "title": "Users & roles within a shop",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P2-S01"
       ],
@@ -839,15 +839,20 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-02T09:25:11Z",
+      "notes": [
+        "2026-12-02T09:20:13Z — started",
+        "2026-12-02T09:25:11Z — Implemented tenant-scoped staff directory, account creation and partial edits without hard deletion, audited role/status transitions, managed password reset, and rate-limited self-service change. Last-admin guard runs in batch, and access changes revoke sessions atomically. Tests: Workerd 12 targeted and 79 full parallel/serial, TypeScript, Chromium 10/10 at 375x812 and 1280x800, build 37.09 kB JS and 6.65 kB CSS gzip. Security gate: 1-2 tenant-scoped target and transaction-time actor guards, 3 strict validation and exact Origin, 4 no money, 5 guarded batch and injected audit rollback, 6 duplicate create refused by scoped login and edits use partial assignments, 7-8 hashed passwords, current-password verification and session revocation, 9 explicit projections and no credentials in audit, 10 escaped localized UI and existing headers. Independent re-review passed; CR-006 production readiness remains open.",
+        "2026-12-02T09:25:12Z — REVIEW FIXED: Independent review found stale UI fields could undo newer permissions. Partial PATCH now discards untouched fields. Re-review passed after adding origin, concurrency, and revocation assertions."
+      ],
+      "review_state": "fixed"
     },
     {
       "id": "P3-S01",
       "phase": "P3",
       "title": "Catalog items CRUD (category, brand, unit, attribute + values)",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P2-S02"
@@ -1756,6 +1761,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-02T00:41:54Z",
-  "last_full_progress_save": "2026-12-02T00:41:54Z"
+  "last_saved": "2026-12-02T09:25:12Z",
+  "last_full_progress_save": "2026-12-02T09:25:12Z"
 }

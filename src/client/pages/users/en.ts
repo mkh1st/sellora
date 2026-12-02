@@ -1,0 +1,16 @@
+export const en = {
+  staff: 'Staff', add: 'Add staff', edit: 'Edit staff member', reset: 'Reset password', change: 'Change password',
+  name: 'Name', role: 'Role', active: 'Active', inactive: 'Inactive', activeAccount: 'Active account',
+  manager: 'Manager', salesman: 'Salesperson', shop_admin: 'Shop admin',
+  currentPassword: 'Current password', password: 'New password', passwordHint: 'Use at least 15 characters.',
+  expired: 'Staff changes are unavailable while the subscription is expired.',
+  resetHint: 'Resetting the password ends this staff member’s existing sessions.',
+  changeHint: 'After changing your password, sign in again on each device.',
+  save: 'Save changes', close: 'Close', cancel: 'Cancel',
+  empty: 'No staff accounts found.', missing: 'This staff account is no longer available.',
+  loadError: 'Staff accounts could not be loaded.', saveError: 'Changes could not be saved. Try again.',
+  invalid: 'Check the fields and try again.', loginTaken: 'This email or phone already belongs to a staff account.',
+  lastAdmin: 'Keep at least one active shop admin.', wrongPassword: 'The current password is incorrect.',
+  rateLimited: 'Too many attempts. Try again later.',
+  resetDone: 'Password reset. Existing sessions ended.', saved: 'Staff details saved.',
+}

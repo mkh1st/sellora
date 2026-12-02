@@ -18,7 +18,7 @@ export async function api<T>(path: string, { method = 'GET', body, signal }: { m
 
   if (!response.ok) {
     const result = await response.json<{ error?: string; message?: string }>().catch(() => null)
-    if (response.status === 401 && path !== '/auth/login') clearSession()
+    if (response.status === 401 && path !== '/auth/login' && result?.error !== 'INVALID_PASSWORD') clearSession()
     if (response.status === 402) subscription.value = 'read-only'
     if (result?.error === 'TENANT_SUSPENDED') subscription.value = 'suspended'
     throw new ApiError(response.status, result?.error ?? '', result?.message ?? '')

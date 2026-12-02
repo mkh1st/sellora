@@ -6,6 +6,7 @@ import { tenants } from './routes/admin/tenants'
 import { resolveHost } from './middleware/host'
 import { resolveTenant } from './middleware/tenant'
 import { settings } from './routes/settings'
+import { users } from './routes/users'
 
 const app = new Hono<App>()
 
@@ -21,6 +22,7 @@ app.use('/api/*', resolveHost, authenticate, resolveTenant, refreshSession)
 app.use('/files/*', resolveHost, resolveTenant)
 app.route('/api/auth', auth)
 app.route('/api/settings', settings)
+app.route('/api/users', users)
 app.route('/api/admin/tenants', tenants)
 app.get('/api/health', (c) => c.json(c.var.tenant ? { ok: true, tenant: c.var.tenant.subdomain } : { ok: true }))
 app.get('/files/:key', async (c) => {
