@@ -1000,9 +1000,9 @@
       "id": "P4-S01",
       "phase": "P4",
       "title": "Customers (B2C/B2B) and suppliers with opening due",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P2-S02"
       ],
@@ -1038,8 +1038,13 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-02T17:21:12Z",
+      "notes": [
+        "2026-12-02T17:21:12Z — started",
+        "2026-12-02T17:21:12Z — Added tenant-scoped customer and supplier management with B2C/B2B profiles, search, due and archive filters, duplicate mobile advisory, and reusable POS/purchase quick-add. Managers and shop administrators can enter customer opening due, edit and archive. Sales staff can add customers with zero opening due. Tests: 3/3 parties Workerd, 93/93 serial integrated Workerd and TypeScript, 6/6 parties Chromium at 375x812 and 1280x800, integrated Chromium 18/18. Removing the opening transaction caused two expected Workerd failures. Security gate: 1-3 session tenant and type permissions, exact Origin and strict validation; 4 exact integer paisa; 5 scoped atomic balance, opening entry and replay with local-day cutoff; 6 actor and payload replay and browser recovery fingerprint; 7-8 existing session and password checks; 9 explicit fields and generic errors; 10 escaped Preact and existing security headers. Production and device checks were outside local verification. POS and purchase screens will mount quick-add in their own roadmap steps.",
+        "2026-12-02T17:21:12Z — REVIEW FIXED: Review found that an inconclusive recovery query allowed changed details to replace an in-flight create and that a queued batch could cross a local business-day boundary. Recovery now requires a stored matching fingerprint before retry, handles denied browser storage, and uses a batch cutoff. Workerd and both Chromium viewports passed."
+      ],
+      "review_state": "fixed"
     },
     {
       "id": "P4-S02",
@@ -1767,6 +1772,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-02T17:20:40Z",
-  "last_full_progress_save": "2026-12-02T09:25:12Z"
+  "last_saved": "2026-12-02T17:21:27Z",
+  "last_full_progress_save": "2026-12-02T17:21:27Z"
 }

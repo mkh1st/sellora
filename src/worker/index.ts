@@ -8,6 +8,7 @@ import { resolveTenant } from './middleware/tenant'
 import { settings } from './routes/settings'
 import { users } from './routes/users'
 import { catalog } from './routes/catalog'
+import { parties } from './routes/parties'
 
 const app = new Hono<App>()
 
@@ -25,6 +26,7 @@ app.route('/api/auth', auth)
 app.route('/api/settings', settings)
 app.route('/api/users', users)
 app.route('/api/catalog', catalog)
+app.route('/api/parties', parties)
 app.route('/api/admin/tenants', tenants)
 app.get('/api/health', (c) => c.json(c.var.tenant ? { ok: true, tenant: c.var.tenant.subdomain } : { ok: true }))
 app.get('/files/:key', async (c) => {

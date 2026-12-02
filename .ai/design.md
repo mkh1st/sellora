@@ -58,3 +58,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - The catalog opens from More and groups categories, brands, units, and attributes in four responsive segments. Attribute values appear under their parent. The list uses inline add and rename controls and confirms removal.
 - Catalog viewers can browse the same list. Write controls follow the catalog permission and subscription status.
+
+## 2026-12-02 — P4-S01 customers and suppliers
+
+- The directory opens from More. The list groups customers and suppliers and supports name or mobile search, outstanding due, and archived contacts. Due chips use the shared money component.
+- Add and edit use the existing sheet. Shared mobile numbers get an advisory, and archive requires confirmation. If a create response is lost, recovery checks the existing request and requires the same details to retry. Browser storage holds only the scoped reference and fingerprint.

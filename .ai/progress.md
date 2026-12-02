@@ -295,3 +295,43 @@ P2-S02 staff administration and self-service credentials verified. Targeted Work
 - `review_report.md`
 
 ---
+
+## 2026-12-02 17:21 UTC — Phase P3: Product create/edit with variants, units, barcode, opening stock
+
+**Status**: 🔄 in progress
+**Next action**: Do step P3-S02 — start with: routes/products.ts: POST (product + variants + opening stock_movements in one batch), PATCH, deactivate; GET detail
+
+### Notes
+Completed P3-S01 catalog CRUD and P4-S01 customer and supplier management in parallel. Catalog setup includes starter units and protected variant references. Party creation atomically records opening balances and ledger entries. Both features recover interrupted creates and reject queued writes past the tenant-local day. Verified TypeScript, Workerd 93/93 serial with the installed runner, Chromium 18/18 across mobile and desktop, and the production build within budget. Catalog commit 01e122d precedes the parties commit containing this save. Next P3-S02 integrates the catalog quick-add into the product form.
+
+### Files changed
+- `.ai/design.md`
+- `.ai/ledger.json`
+- `.ai/plan.md`
+- `migrations/0002_catalog_integrity.sql`
+- `src/client/i18n/bn.ts`
+- `src/client/i18n/en.ts`
+- `src/client/pages/catalog/catalog.css`
+- `src/client/pages/catalog/copy.ts`
+- `src/client/pages/catalog/index.tsx`
+- `src/client/pages/catalog/quick-add.tsx`
+- `src/client/pages/parties/index.tsx`
+- `src/client/pages/parties/labels.ts`
+- `src/client/pages/parties/parties.css`
+- `src/client/pages/parties/party-panel.tsx`
+- `src/client/pages/workspace.tsx`
+- `src/shared/catalog.ts`
+- `src/shared/parties.ts`
+- `src/shared/roles.ts`
+- `src/worker/index.ts`
+- `src/worker/lib/dates.ts`
+- `src/worker/routes/admin/tenants.ts`
+- `src/worker/routes/catalog.ts`
+- `src/worker/routes/parties.ts`
+- `tests/e2e/catalog.spec.ts`
+- `tests/e2e/parties.spec.ts`
+- `tests/worker/business-day.test.ts`
+- `tests/worker/catalog.test.ts`
+- `tests/worker/parties.test.ts`
+
+---

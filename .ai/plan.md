@@ -175,6 +175,7 @@ For non-repeatable actions, insert an `operation_requests` record in the same ba
 | purchases, suppliers, supplier payments | | ✔ | ✔ | |
 | stock adjustments (damage/loss/manual) | | ✔ | ✔ | |
 | POS sale, customers (create), due collection | | ✔ | ✔ | ✔ |
+| edit/archive customers and record customer opening due | | ✔ | ✔ | |
 | change price at POS | | ✔ | ✔ | ✔ (Q5) |
 | void a sale | | ✔ | ✔ | |
 | expenses | | ✔ | ✔ | add only |
