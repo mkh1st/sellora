@@ -1,0 +1,21 @@
+.catalog-sections {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-block: 16px;
+  max-width: 40rem;
+}
+.catalog-sections .button { min-width: 0; padding-inline: 4px; overflow-wrap: anywhere; }
+.catalog-list { margin-top: 12px; border-top: 1px solid var(--color-line); }
+.catalog-item { min-width: 0; padding-block: 8px; border-bottom: 1px solid var(--color-line); }
+.catalog-item-main, .catalog-inline, .catalog-item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.catalog-item-main { justify-content: space-between; align-items: center; }
+.catalog-item-name { overflow-wrap: anywhere; flex: 1 1 8rem; min-width: 0; }
+.catalog-inline { align-items: end; }
+.catalog-inline .field { flex: 1 1 10rem; min-width: 0; margin: 0; }
+.catalog-inline .field input { min-width: 0; }
+.catalog-quick-add { max-width: 32rem; }
+.catalog-values { background: var(--color-ground); border-radius: var(--radius-control); padding: 10px; margin-top: 8px; }
+.catalog-error { color: var(--color-danger); margin-top: 8px; }
+.catalog-load-error .button { margin-top: 8px; }
+.catalog-delete { color: var(--color-danger); }

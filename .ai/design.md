@@ -53,3 +53,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - More links shop staff to their own password form and shop admins to the staff directory. Rows display account role and status. The directory uses the existing modal sheet for adding, editing, and resetting staff accounts.
 - The password forms explain session revocation and use browser password-manager hints. An incorrect current password returns feedback in place. A successful password change sends the user back to sign-in.
+
+## 2026-12-02 — P3-S01 catalog
+
+- The catalog opens from More and groups categories, brands, units, and attributes in four responsive segments. Attribute values appear under their parent. The list uses inline add and rename controls and confirms removal.
+- Catalog viewers can browse the same list. Write controls follow the catalog permission and subscription status.

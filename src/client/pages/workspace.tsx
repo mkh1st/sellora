@@ -12,6 +12,7 @@ const AdminDashboard = lazy(() => import('./admin/dashboard'))
 const Settings = lazy(() => import('./settings'))
 const Users = lazy(() => import('./users'))
 const Password = lazy(() => import('./users/password'))
+const Catalog = lazy(() => import('./catalog'))
 
 export default function Workspace({ user, signOut, busy, error }: {
   user: SessionUser; signOut: () => void; busy: boolean; error: boolean
@@ -20,6 +21,7 @@ export default function Workspace({ user, signOut, busy, error }: {
   const { path } = useLocation()
   const permits = (permission: Parameters<typeof hasPermission>[1]) => hasPermission(user.role, permission)
   const canManageUsers = permits('user.manage')
+  const canViewCatalog = permits('catalog.view')
   const shopUser = user.tenantId !== null
   const status = subscription.value
   const items = [
@@ -51,13 +53,14 @@ export default function Workspace({ user, signOut, busy, error }: {
         {items.map(item => item.url === '/shops' ? <Shops key={item.url} path={item.url} /> :
           item.url === '/dashboard' && permits('tenant.manage') ? <AdminDashboard key={item.url} path={item.url} /> :
           item.url === '/more' ? <MorePanel key={item.url} path={item.url} name={user.name} showSettings={permits('shop.manage')}
-            showStaff={canManageUsers} showPassword={shopUser} /> :
+            showStaff={canManageUsers} showPassword={shopUser} showCatalog={canViewCatalog} /> :
           <RoutePanel key={item.url} path={item.url} title={item.label}>
           {item.url === '/dashboard' ? text.ready : text.pending}
         </RoutePanel>)}
         {permits('shop.manage') ? [<Settings key="/settings" path="/settings" />] : []}
         {canManageUsers ? [<Users key="/users" path="/users" />] : []}
         {shopUser ? [<Password key="/password" path="/password" />] : []}
+        {canViewCatalog ? [<Catalog key="/catalog" path="/catalog" />] : []}
         <RoutePanel default title={text.workspace}>{text.missing}</RoutePanel>
       </Router>}
       <div class="account-action">
@@ -77,8 +80,8 @@ function RoutePanel({ title, children }: {
   </section>
 }
 
-function MorePanel({ name, showSettings, showStaff, showPassword }: {
-  name: string; showSettings: boolean; showStaff: boolean; showPassword: boolean; path?: string
+function MorePanel({ name, showSettings, showStaff, showPassword, showCatalog }: {
+  name: string; showSettings: boolean; showStaff: boolean; showPassword: boolean; showCatalog: boolean; path?: string
 }) {
   const text = copy.value
   return <section class="route-panel">
@@ -87,6 +90,7 @@ function MorePanel({ name, showSettings, showStaff, showPassword }: {
       <ListRow>{text.account}<strong>{name}</strong></ListRow>
       {showSettings && <li><a class="button" href="/settings">{text.shopSettings}</a></li>}
       {showStaff && <li><a class="button" href="/users">{text.staff}</a></li>}
+      {showCatalog && <li><a class="button" href="/catalog">{text.catalog}</a></li>}
       {showPassword && <li><a class="button" href="/password">{text.changePassword}</a></li>}
     </ul>
   </section>

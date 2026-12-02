@@ -111,6 +111,13 @@ tenants.post('/', limitBody, async c => {
     db.prepare(`INSERT INTO users (tenant_id, name, login, password_hash, role)
       VALUES ((SELECT id FROM tenants WHERE subdomain = ?), ?, ?, ?, 'shop_admin')`)
       .bind(subdomain, adminName, adminLogin, passwordHash),
+    db.prepare(`WITH sequence AS MATERIALIZED (
+        SELECT last_id FROM catalog_item_sequence WHERE singleton = 1
+      )
+      INSERT INTO catalog_items (id, tenant_id, type, name)
+      SELECT sequence.last_id + defaults.key + 1, t.id, 'unit', defaults.value
+      FROM tenants t CROSS JOIN sequence CROSS JOIN json_each(?) defaults WHERE t.subdomain = ?`)
+      .bind(JSON.stringify(['pcs', 'kg', 'g', 'litre', 'box', 'dozen', 'feet', 'metre']), subdomain),
     db.prepare(`INSERT INTO audit_logs (user_id, action, entity, entity_id)
       VALUES (?, 'tenant.create', 'tenant', (SELECT id FROM tenants WHERE subdomain = ?))`)
       .bind(c.var.user!.id, subdomain),
