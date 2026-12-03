@@ -462,3 +462,32 @@ P5-S02 completed in 882164d (POST /api/stock/adjust with weighted-average remova
 - `src/client/pages/stock/low.tsx` — untracked
 
 ---
+
+## 2026-12-03 19:52 UTC — Phase P6: POS sale: cart, price change, discount, cash/digital, due, idempotent checkout
+
+**Status**: 🔄 in progress
+**Next action**: Do step P6-S01 — start with: GET /api/pos/catalog (+version) for the client cache
+
+### Notes
+Resolved P5-S02 and P5-S03 stock review findings, completed runtime verification for P5-S01/P5-S02/P5-S03 (Workerd parallel and serial 24 files 125/125, mutation checks on purchase.manage and stock.adjust, Chromium stock+purchases 12/12 at 375x812 and 1280x800, vite build 17.07 kB JS / 4.12 kB CSS gz), passed P5-S01 and fixed P5-S02 reviews, and completed P5-S03 in ledger.json. Phase P5 complete; next P6-S01.
+
+### Files changed
+- `src/client/i18n/bn.ts` — modified
+- `src/client/i18n/en.ts` — modified
+- `src/client/lib/store.ts` — modified
+- `src/client/pages/purchases/entry.tsx` — modified
+- `src/client/pages/purchases/index.tsx` — modified
+- `src/client/pages/stock/low.tsx` — created
+- `src/client/pages/workspace.tsx` — modified
+- `src/worker/routes/stock.ts` — modified
+- `tests/e2e/stock.spec.ts` — modified
+- `tests/worker/stock.test.ts` — modified
+- `ai/ledger.json` — modified (unstaged)
+- `review_report.md` — modified (unstaged)
+- `src/client/pages/products/form.tsx` — modified (unstaged)
+- `src/client/pages/stock/adjust-sheet.tsx` — modified (unstaged)
+- `src/client/pages/stock/copy.ts` — modified (unstaged)
+- `src/shared/stock.ts` — modified (unstaged)
+- `wrangler.jsonc` — modified (unstaged)
+
+---

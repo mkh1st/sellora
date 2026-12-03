@@ -56,3 +56,12 @@ Independent review found that sending unchanged fields from a stale staff form c
 - Workerd passed 12 targeted checks and 79 full checks in parallel and serial. The tests cover cross-tenant targets, exact origin, concurrent demotion, credential and status revocation, and audit rollback.
 - Chromium passed 10/10 users, settings and journey checks at 375×812 and 1280×800. It exercised staff creation, role-gated navigation, password reset, self-service password change and deactivation.
 - TypeScript and the build passed. Production authentication hardening and the earlier P0-S04 review remain open.
+
+## 2026-12-04 — Phase P5, P5-S01 purchases & P5-S02 stock adjustments & P5-S03 low-stock reorder
+
+Resolved all stock review findings and completed runtime verification across Workerd and Chromium:
+
+- **P5-S01 (Purchase entry):** Runtime verification completed — `tests/worker/purchases.test.ts` passed 5/5 (valuation, conversion, discount remainder, deficit recovery, voids, replay/cancellation), `purchase.manage` guard mutation-checked (RED on 409 vs 403 -> restored), and `tests/e2e/purchases.spec.ts` passed 4/4 at 375×812 and 1280×800.
+- **P5-S02 (Stock adjustments):** Fixed retry persistence (`localStorage` + `navigator.locks` + `GET/POST /api/stock/adjust/recovery` + `operation_cancellations` guard so `clientRef` survives reload and never rotates while pending) and moved `Sheet` dialogs outside `<form class="product-layout">` in `src/client/pages/products/form.tsx` (with `stopPropagation()` on `submit`). `tests/worker/stock.test.ts` passed 6/6, `stock.adjust` guard mutation-checked (RED on 409 vs 403 -> restored).
+- **P5-S03 (Low-stock & reorder):** Enforced the 30-item reorder cap without silent truncation in `src/client/pages/stock/low.tsx` and `src/client/pages/purchases/entry.tsx`, added `page` pagination (`LIMIT 51 OFFSET`) to `GET /api/stock/low` + `Load more` UI, and omitted `purchasePrice` from salesman low-stock responses.
+- **Full verification:** `npm run check` (`tsc --noEmit` + parallel Vitest) passed 24/24 files (125/125 tests); serial `npx vitest run --no-file-parallelism` passed 24/24 files (125/125 tests); Chromium `tests/e2e/stock.spec.ts` + `tests/e2e/purchases.spec.ts` passed 12/12 at 375×812 and 1280×800; `npm run build` passed (`17.07 kB` JS gz, `4.12 kB` CSS gz). Android emulator was not run. `P0-S04` required review remains open.

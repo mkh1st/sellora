@@ -2,9 +2,10 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { safeParse } from 'valibot'
 import { hasPermission } from '../../shared/roles'
-import { adjustStock, type LowStockItem, type StockHistoryVariant, type StockMovement } from '../../shared/stock'
+import { adjustStock, recoverStockAdjust, type LowStockItem, type StockHistoryVariant, type StockMovement } from '../../shared/stock'
 import type { App } from '../env'
 import { businessDay } from '../lib/dates'
+import { closeOperation, operationCancellation } from '../lib/operation-cancellations'
 import { adjustStockValue } from '../lib/stock'
 import { can } from '../middleware/guard'
 
@@ -15,6 +16,7 @@ type VariantRow = Omit<StockHistoryVariant, 'isActive'> & { isActive: number }
 const adjustOperation = 'stock.adjust'
 const invalid = { error: 'INVALID_INPUT', message: 'Invalid stock adjustment details' }
 const conflict = { error: 'STOCK_CONFLICT', message: 'This reference belongs to another stock adjustment' }
+const cancelled = { error: 'STOCK_CANCELLED', message: 'This stock adjustment was cancelled' }
 const changed = { error: 'STOCK_CHANGED', message: 'Stock or shop access changed. Reload and try again.' }
 const insufficient = { error: 'INSUFFICIENT_STOCK', message: 'Not enough stock for this adjustment' }
 const limit = bodyLimit({ maxSize: 8 * 1024, onError: c => c.json(invalid, 413) })
@@ -35,6 +37,7 @@ stock.use('*', async (c, next) => {
 })
 
 stock.onError((error, c) => {
+  if (error.message.includes('operation reference closed')) return c.json(cancelled, 409)
   if (error.message.includes('CHECK constraint failed: business_precondition')) return c.json(changed, 409)
   return c.json({ error: 'INTERNAL_ERROR', message: 'Internal server error' }, 500)
 })
@@ -84,13 +87,43 @@ async function movementResponse(c: Context<App>, movementId: number, variantId: 
   }
 }
 
-async function replayResponse(c: Context<App>, record: Replay, variantId: number, hash: string) {
-  if (record.actorId !== c.var.user!.id || record.targetId !== variantId || record.requestHash !== hash) {
+async function replayResponse(c: Context<App>, record: Replay, variantId: number, hash?: string) {
+  if (record.actorId !== c.var.user!.id || record.targetId !== variantId || (hash && record.requestHash !== hash)) {
     return c.json(conflict, 409)
   }
   const result = await movementResponse(c, record.resultId, variantId)
   return result ? c.json(result) : c.notFound()
 }
+
+stock.get('/adjust/recovery', can('stock.adjust'), async c => {
+  const { clientRef, variantId } = c.req.query()
+  const parsed = safeParse(recoverStockAdjust, {
+    clientRef,
+    variantId: variantId !== undefined ? idOf(variantId) : 0,
+  })
+  if (!parsed.success) return c.json(invalid, 400)
+  const prior = await findReplay(c, parsed.output.clientRef)
+  if (prior) return replayResponse(c, prior, parsed.output.variantId)
+  const closure = await operationCancellation(c, adjustOperation, parsed.output.clientRef)
+  if (closure && closure.targetId !== parsed.output.variantId) return c.json(conflict, 409)
+  return closure ? c.json({ movement: null, cancelled: true }) : c.json({ movement: null })
+})
+
+stock.post('/adjust/recovery', can('stock.adjust'), limit, async c => {
+  const parsed = safeParse(recoverStockAdjust, await c.req.json().catch(() => null))
+  if (!parsed.success) return c.json(invalid, 400)
+  const { clientRef, variantId } = parsed.output
+  const exists = await c.env.DB.prepare('SELECT id FROM product_variants WHERE tenant_id=? AND id=?')
+    .bind(c.var.tenantId, variantId).first()
+  if (!exists) return c.notFound()
+  const terminal = await closeOperation(c, adjustOperation, clientRef, variantId, accessGuard(c, businessDay(c.var.tenant!), false))
+  if (terminal.state === 'conflict') return c.json(conflict, 409)
+  if (terminal.state === 'committed') {
+    const payload = await movementResponse(c, terminal.id, variantId)
+    return payload ? c.json(payload) : c.notFound()
+  }
+  return c.json({ movement: null, cancelled: true })
+})
 
 stock.post('/adjust', can('stock.adjust'), limit, async c => {
   const parsed = safeParse(adjustStock, await c.req.json().catch(() => null))
@@ -99,6 +132,8 @@ stock.post('/adjust', can('stock.adjust'), limit, async c => {
   const hash = await fingerprint([variantId, type, quantity, value ?? null, reason])
   const prior = await findReplay(c, clientRef)
   if (prior) return replayResponse(c, prior, variantId, hash)
+  const closure = await operationCancellation(c, adjustOperation, clientRef)
+  if (closure) return c.json(closure.targetId === variantId ? cancelled : conflict, 409)
 
   const { DB: db } = c.env
   const { tenantId, tenant, user } = c.var
@@ -150,6 +185,9 @@ stock.post('/adjust', can('stock.adjust'), limit, async c => {
 })
 
 stock.get('/low', can('catalog.view'), async c => {
+  const page = c.req.query('page')
+  const pageNumber = page === undefined ? 1 : idOf(page)
+  if (!pageNumber || pageNumber > 1000) return c.json(invalid, 400)
   const tenantId = c.var.tenantId
   const canCost = hasPermission(c.var.user!.role, 'cost.view')
   const [countRow, listResult] = await c.env.DB.batch<{ count: number } | LowStockItem>([
@@ -166,12 +204,13 @@ stock.get('/low', can('catalog.view'), async c => {
       JOIN catalog_items su ON su.tenant_id=p.tenant_id AND su.id=p.sale_unit_id AND su.type='unit'
       LEFT JOIN catalog_items pu ON pu.tenant_id=p.tenant_id AND pu.id=p.purchase_unit_id AND pu.type='unit'
       WHERE v.tenant_id=? AND v.is_active=1 AND p.is_active=1 AND v.stock<=v.low_stock
-      ORDER BY (v.stock - v.low_stock) ASC, v.id ASC LIMIT 100`).bind(tenantId),
+      ORDER BY (v.stock - v.low_stock) ASC, v.id ASC LIMIT 51 OFFSET ?`).bind(tenantId, (pageNumber - 1) * 50),
   ])
   const count = (countRow.results[0] as { count: number } | undefined)?.count ?? 0
-  const items = (listResult.results as LowStockItem[]).map(item =>
-    canCost ? item : { ...item, purchasePrice: null })
-  return c.json({ items, count })
+  const rows = listResult.results as LowStockItem[]
+  const items = rows.slice(0, 50).map(({ purchasePrice, ...item }) =>
+    canCost ? { ...item, purchasePrice } : item)
+  return c.json({ items, count, nextPage: rows.length > 50 ? pageNumber + 1 : null })
 })
 
 stock.get('/:variantId/history', can('catalog.view'), async c => {

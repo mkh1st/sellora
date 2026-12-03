@@ -9,7 +9,8 @@ import { pendingReorder, subscription, user } from '../../lib/store'
 import { stockCopy } from './copy'
 import './stock.css'
 
-type LowStockResponse = { items: LowStockItem[]; count: number }
+type LowStockResponse = { items: LowStockItem[]; count: number; nextPage: number | null }
+const maxReorderLines = 30
 
 export default function LowStock({ path: _path }: { path?: string }) {
   const text = stockCopy()
@@ -19,6 +20,7 @@ export default function LowStock({ path: _path }: { path?: string }) {
   const [data, setData] = useState<LowStockResponse>()
   const [selected, setSelected] = useState<number[]>([])
   const [error, setError] = useState(false)
+  const [moreBusy, setMoreBusy] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -28,20 +30,46 @@ export default function LowStock({ path: _path }: { path?: string }) {
       .then(result => {
         if (controller.signal.aborted) return
         setData(result)
-        setSelected(prev => prev.filter(id => result.items.some(item => item.variantId === id)))
+        setSelected(prev => prev.filter(id => result.items.some(item => item.variantId === id)).slice(0, maxReorderLines))
       })
       .catch(() => { if (!controller.signal.aborted) setError(true) })
     return () => controller.abort()
   }, [attempt])
 
+  async function loadMore() {
+    if (!data?.nextPage || moreBusy) return
+    setMoreBusy(true)
+    setError(false)
+    try {
+      const next = await api<LowStockResponse>(`/stock/low?page=${data.nextPage}`)
+      setData(prev => {
+        if (!prev) return next
+        const seen = new Set(prev.items.map(item => item.variantId))
+        return {
+          items: [...prev.items, ...next.items.filter(item => !seen.has(item.variantId))],
+          count: next.count,
+          nextPage: next.nextPage,
+        }
+      })
+    } catch {
+      setError(true)
+    } finally {
+      setMoreBusy(false)
+    }
+  }
+
   function toggle(variantId: number) {
-    setSelected(prev => prev.includes(variantId) ? prev.filter(id => id !== variantId) : [...prev, variantId])
+    setSelected(prev => {
+      if (prev.includes(variantId)) return prev.filter(id => id !== variantId)
+      if (prev.length >= maxReorderLines) return prev
+      return [...prev, variantId]
+    })
   }
 
   function startPurchase() {
-    if (!data || !selected.length) return
+    if (!data || !selected.length || selected.length > maxReorderLines) return
     const items = data.items.filter(item => selected.includes(item.variantId))
-    if (!items.length) return
+    if (!items.length || items.length > maxReorderLines) return
     pendingReorder.value = items
     route('/purchases')
   }
@@ -62,19 +90,21 @@ export default function LowStock({ path: _path }: { path?: string }) {
     {data && (data.items.length ? <>
       {canPurchase && <div class="product-toolbar">
         <div class="product-actions">
-          <Button onClick={() => setSelected(data.items.map(item => item.variantId))}>{text.selectAll}</Button>
+          <Button onClick={() => setSelected(data.items.slice(0, maxReorderLines).map(item => item.variantId))}>{text.selectAll}</Button>
           {selected.length > 0 && <Button onClick={() => setSelected([])}>{text.clearSelection}</Button>}
         </div>
-        <Button class="primary" disabled={!selected.length} onClick={startPurchase}>
+        <Button class="primary" disabled={!selected.length || selected.length > maxReorderLines} onClick={startPurchase}>
           {text.createPurchase}{selected.length > 0 ? ` (${selected.length})` : ''}
         </Button>
       </div>}
+      {canPurchase && selected.length >= maxReorderLines && <p role="status">{text.reorderLimit}</p>}
       <ul class="stock-low-list">
         {data.items.map(item => {
           const label = item.variantName === 'Default' ? item.productName : `${item.productName} / ${item.variantName}`
           const checked = selected.includes(item.variantId)
           return <li key={item.variantId} class="stock-low-row">
             {canPurchase ? <input type="checkbox" aria-label={label} checked={checked}
+              disabled={!checked && selected.length >= maxReorderLines}
               onChange={() => toggle(item.variantId)} /> : <span />}
             <div class="stock-low-info">
               <a href={`/products/${item.productId}`}><strong>{label}</strong></a>
@@ -87,6 +117,7 @@ export default function LowStock({ path: _path }: { path?: string }) {
           </li>
         })}
       </ul>
+      {data.nextPage !== null && <Button disabled={moreBusy} onClick={() => void loadMore()}>{text.loadMore}</Button>}
     </> : <Empty>{text.lowEmpty}</Empty>)}
   </section>
 }

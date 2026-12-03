@@ -81,7 +81,7 @@ export function Entry({ disabled, save, initialItems }: {
   disabled: boolean; save: (draft: PurchaseDraft) => void; initialItems?: LowStockItem[]
 }) {
   const text = purchaseCopy()
-  const [lines, setLines] = useState<LineDraft[]>(() => (initialItems ?? []).slice(0, lineLimit).map(item => ({
+  const [lines, setLines] = useState<LineDraft[]>(() => (initialItems ?? []).map(item => ({
     variantId: item.variantId,
     productRevision: item.productRevision,
     name: item.variantName === 'Default' ? item.productName : `${item.productName} · ${item.variantName}`,

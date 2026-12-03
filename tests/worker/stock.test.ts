@@ -206,6 +206,63 @@ test('lists active low-stock variants ordered by deficit, hides cost from salesm
 
   const salesRes = await request('/low', 'GET', undefined, sales)
   expect(salesRes.status).toBe(200)
-  const salesData = await salesRes.json<{ items: { variantId: number; purchasePrice: number | null }[] }>()
-  expect(salesData.items.find(item => item.variantId === 41)?.purchasePrice).toBeNull()
+  const salesData = await salesRes.json<{ items: Record<string, unknown>[] }>()
+  const salesItem = salesData.items.find(item => item.variantId === 41)
+  expect(salesItem).toBeDefined()
+  expect('purchasePrice' in salesItem!).toBe(false)
+
+  // Paginate beyond 50 low-stock items
+  const extraStmts = Array.from({ length: 50 }, (_, index) =>
+    env.DB.prepare('INSERT INTO product_variants(id,tenant_id,product_id,name,stock,low_stock) VALUES(?,1,40,?,0,1000)')
+      .bind(100 + index, 'Low-' + index))
+  await env.DB.batch(extraStmts)
+
+  const page1 = await request('/low?page=1')
+  expect(page1.status).toBe(200)
+  const p1 = await page1.json<{ items: { variantId: number }[]; count: number; nextPage: number | null }>()
+  expect(p1.items.length).toBe(50)
+  expect(p1.count).toBeGreaterThanOrEqual(52)
+  expect(p1.nextPage).toBe(2)
+
+  const page2 = await request('/low?page=2')
+  expect(page2.status).toBe(200)
+  const p2 = await page2.json<{ items: { variantId: number }[]; count: number; nextPage: number | null }>()
+  expect(p2.items.length).toBeGreaterThanOrEqual(2)
+  expect(p2.nextPage).toBeNull()
+  const allPagedIds = new Set([...p1.items, ...p2.items].map(item => item.variantId))
+  expect(allPagedIds.size).toBe(p1.items.length + p2.items.length)
+  expect((await request('/low?page=0')).status).toBe(400)
+})
+
+test('supports adjustment recovery lookup, cancellation before late write, and actor/target conflict', async () => {
+  const ref = crypto.randomUUID()
+  expect((await request(`/adjust/recovery?clientRef=${encodeURIComponent(ref)}&variantId=1`)).status).toBe(200)
+  const checkBefore = await (await request(`/adjust/recovery?clientRef=${encodeURIComponent(ref)}&variantId=1`)).json<{ movement: unknown }>()
+  expect(checkBefore.movement).toBeNull()
+
+  const cancelRes = await request('/adjust/recovery', 'POST', { clientRef: ref, variantId: 1 })
+  expect(cancelRes.status).toBe(200)
+  expect(await cancelRes.json()).toEqual({ movement: null, cancelled: true })
+
+  // Late write under cancelled ref fails with 409 STOCK_CANCELLED without touching stock
+  const before = await pool(1)
+  const late = await request('/adjust', 'POST', {
+    clientRef: ref, variantId: 1, type: 'manual_add', quantity: 1000, value: 100, reason: 'Late retry',
+  })
+  expect(late.status).toBe(409)
+  expect(await late.json()).toMatchObject({ error: 'STOCK_CANCELLED' })
+  expect(await pool(1)).toEqual(before)
+
+  // Committed adjustment can be recovered via GET and POST recovery
+  const committedRef = crypto.randomUUID()
+  const created = await request('/adjust', 'POST', {
+    clientRef: committedRef, variantId: 1, type: 'manual_add', quantity: 500, value: 50, reason: 'Recoverable add',
+  })
+  expect(created.status).toBe(201)
+  const createdBody = await created.json<{ movement: { id: number } }>()
+  const getRec = await request(`/adjust/recovery?clientRef=${encodeURIComponent(committedRef)}&variantId=1`)
+  expect(getRec.status).toBe(200)
+  expect(await getRec.json()).toMatchObject({ movement: { id: createdBody.movement.id } })
+  expect((await request('/adjust/recovery', 'POST', { clientRef: committedRef, variantId: 1 }, manager)).status).toBe(409)
+  expect((await request('/adjust/recovery', 'POST', { clientRef: committedRef, variantId: 41 })).status).toBe(409)
 })

@@ -20,6 +20,11 @@ export const adjustStock = v.pipe(
   v.check(input => input.type === 'manual_add' || input.value === undefined),
 )
 
+export const recoverStockAdjust = v.strictObject({
+  clientRef: catalogReference,
+  variantId: catalogId,
+})
+
 export type AdjustStockInput = v.InferOutput<typeof adjustStock>
 
 export type StockMovement = {
@@ -66,6 +71,6 @@ export type LowStockItem = {
   unitRate: number
   stock: number
   lowStock: number
-  purchasePrice: number | null
+  purchasePrice?: number | null
   productRevision: number
 }

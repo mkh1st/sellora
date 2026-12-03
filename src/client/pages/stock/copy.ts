@@ -32,6 +32,13 @@ const en = {
   insufficient: 'Not enough stock for this adjustment.',
   changed: 'Stock changed. Reload and try again.',
   saveError: 'Could not save stock adjustment.',
+  checkPending: 'Check pending adjustment',
+  cancelPending: 'Cancel pending adjustment',
+  pendingNotice: 'Check the pending adjustment before submitting again.',
+  retryNotice: 'No saved adjustment found. Submit the original details to retry, or cancel this pending adjustment.',
+  mismatch: 'These details differ from the pending adjustment.',
+  discarded: 'Pending adjustment cancelled.',
+  storageError: 'Browser storage is required to recover an interrupted adjustment.',
   unknownValue: 'Unknown cost',
   lowTitle: 'Low stock',
   lowSubtitle: 'Items at or below their alert level.',
@@ -41,6 +48,7 @@ const en = {
   selectAll: 'Select all',
   clearSelection: 'Clear',
   createPurchase: 'Create purchase',
+  reorderLimit: 'Up to 30 items can be added to one purchase.',
   selectedCount: (count: number) => `${count} selected`,
 }
 
@@ -76,6 +84,13 @@ const bn: typeof en = {
   insufficient: 'এই সমন্বয়ের জন্য পর্যাপ্ত মজুত নেই।',
   changed: 'মজুত পরিবর্তিত হয়েছে। আবার চেষ্টা করুন।',
   saveError: 'মজুত সমন্বয় সংরক্ষণ করা যায়নি।',
+  checkPending: 'অমীমাংসিত সমন্বয় যাচাই করুন',
+  cancelPending: 'অমীমাংসিত সমন্বয় বাতিল করুন',
+  pendingNotice: 'আবার জমা দেওয়ার আগে অমীমাংসিত সমন্বয় যাচাই করুন।',
+  retryNotice: 'সংরক্ষিত সমন্বয় পাওয়া যায়নি। মূল তথ্য দিয়ে আবার চেষ্টা করুন অথবা এটি বাতিল করুন।',
+  mismatch: 'এই তথ্য অমীমাংসিত সমন্বয়ের সাথে মিলছে না।',
+  discarded: 'অমীমাংসিত সমন্বয় বাতিল করা হয়েছে।',
+  storageError: 'বাধাগ্রস্ত সমন্বয় পুনরুদ্ধারের জন্য ব্রাউজার স্টোরেজ প্রয়োজন।',
   unknownValue: 'অজানা মূল্য',
   lowTitle: 'কম মজুত',
   lowSubtitle: 'সতর্কতার সীমায় বা তার নিচে থাকা পণ্য।',
@@ -85,6 +100,7 @@ const bn: typeof en = {
   selectAll: 'সব বাছুন',
   clearSelection: 'বাতিল',
   createPurchase: 'ক্রয় তৈরি করুন',
+  reorderLimit: 'একটি ক্রয়ে সর্বোচ্চ ৩০টি পণ্য যোগ করা যাবে।',
   selectedCount: (count: number) => `${count}টি বাছাই করা হয়েছে`,
 }
 
