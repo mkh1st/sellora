@@ -5,6 +5,7 @@ export const en = {
   catalog: 'Catalog',
   parties: 'Customers & suppliers',
   expenses: 'Expenses',
+  purchases: 'Purchases',
   shopSettings: 'Shop settings', staff: 'Staff', changePassword: 'Change password', account: 'Account', workspace: 'Workspace', navigation: 'Main navigation',
   dark: 'Dark mode', light: 'Light mode', language: 'বাংলা', loading: 'Loading Sellora',
   invalid: 'Check your email or phone, shop code and password.', rateLimit: 'Too many attempts. Try again later.',

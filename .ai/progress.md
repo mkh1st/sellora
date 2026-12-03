@@ -384,3 +384,43 @@ Completed three parallel steps: P3-S02 product editing, variants and opening sto
 - `tests/worker/products.test.ts`
 
 ---
+
+## 2026-12-03 10:39 UTC — Phase P5: Stock adjustments (damage, loss, manual) and stock history
+
+**Status**: 🔄 in progress
+**Next action**: Do step P5-S02 — start with: POST /api/stock/adjust (manager+) → movement + variant stock + audit in one batch
+
+### Notes
+P3-S03 completed in 7946d9b. Workerd product search over 2,000 products peaked at 29 ms by name and 90 ms by barcode in the isolated run; parallel name peak was 182 ms. Chromium passed 18 product and journey tests across mobile and desktop. P5-S01 added purchase entry and guarded voids with weighted stock valuation, supplier balances and retry recovery. Full Workerd suite passed 119 tests; four purchase Chromium tests passed at both project widths combined. Screenshots are in test-results. Android emulator and physical camera were unavailable. P4 was already complete. Next: P5-S02 stock adjustments and history.
+
+### Files changed
+- `.ai/design.md`
+- `.ai/ledger.json`
+- `src/client/components/scanner.css`
+- `src/client/components/Scanner.tsx`
+- `src/client/i18n/bn.ts`
+- `src/client/i18n/en.ts`
+- `src/client/pages/products/draft.ts`
+- `src/client/pages/products/form.tsx`
+- `src/client/pages/products/index.tsx`
+- `src/client/pages/products/labels.ts`
+- `src/client/pages/products/list.tsx`
+- `src/client/pages/products/products.css`
+- `src/client/pages/products/quick-price.tsx`
+- `src/client/pages/purchases/copy.ts`
+- `src/client/pages/purchases/entry.tsx`
+- `src/client/pages/purchases/index.tsx`
+- `src/client/pages/purchases/purchases.css`
+- `src/client/pages/workspace.tsx`
+- `src/shared/products.ts`
+- `src/shared/purchases.ts`
+- `src/worker/index.ts`
+- `src/worker/lib/stock.ts`
+- `src/worker/routes/products.ts`
+- `src/worker/routes/purchases.ts`
+- `tests/e2e/products.spec.ts`
+- `tests/e2e/purchases.spec.ts`
+- `tests/worker/product-list.test.ts`
+- `tests/worker/purchases.test.ts`
+
+---

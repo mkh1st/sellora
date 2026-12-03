@@ -7,6 +7,7 @@ export const bn: typeof en = {
   catalog: 'ক্যাটালগ',
   parties: 'গ্রাহক ও সরবরাহকারী',
   expenses: 'খরচ',
+  purchases: 'ক্রয়',
   shopSettings: 'দোকানের সেটিংস', staff: 'কর্মী', changePassword: 'পাসওয়ার্ড পরিবর্তন করুন', account: 'অ্যাকাউন্ট', workspace: 'কর্মক্ষেত্র', navigation: 'প্রধান নেভিগেশন',
   dark: 'ডার্ক মোড', light: 'লাইট মোড', language: 'English', loading: 'সেলোরা লোড হচ্ছে',
   invalid: 'ইমেইল অথবা ফোন, দোকানের কোড এবং পাসওয়ার্ড পরীক্ষা করুন।', rateLimit: 'অনেকবার চেষ্টা করা হয়েছে। পরে আবার চেষ্টা করুন।',

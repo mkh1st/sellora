@@ -83,3 +83,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - The product list shows each variant's sale price and stock, with category and low-stock filters. Search uses the variant barcode or product name. Results load in pages and show a skeleton during the first request for a new search.
 - The barcode sheet offers camera scanning when supported and a field for typing or a keyboard scanner. Inline price changes use the same revision and pending-save recovery as the product form.
+
+## 2026-12-03 · P5-S01 purchases
+
+- Managers and shop admins open purchase history from More. The entry form accepts product search and barcode input, shows the purchase-to-sale unit conversion and last price, and updates discounts, paid amount and due as staff type.
+- Purchase details show the original entered and converted quantities. Eligible unpaid receipts can be voided with a reason. A pending save or void can be checked after reload using an actor-scoped reference and fingerprint.
