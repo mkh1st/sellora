@@ -3,15 +3,14 @@
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
   "current_phase": "P3",
   "current_task": {
-    "id": "P3-S02",
-    "title": "Product create/edit with variants, units, barcode, opening stock",
-    "details": "Add a product in one screen: name, category, brand, sale unit, sale price, optional variants (else Default), purchase unit + rate + purchase price (manual when no supplier), barcode, low-stock level, opening stock.",
-    "next_action": "Do step P3-S02 — start with: routes/products.ts: POST (product + variants + opening stock_movements in one batch), PATCH, deactivate; GET detail",
+    "id": "P3-S03",
+    "title": "Product list: search, filters, barcode scan, quick price edit",
+    "details": "Find any product in under a second by name or barcode (camera or scanner), see stock and price, and change a price inline.",
+    "next_action": "Do step P3-S03 — start with: GET /api/products?q=&category=&low=1&page=",
     "files": [
       "src/worker/routes/products.ts",
-      "src/shared/schemas.ts",
-      "src/client/pages/products/form.tsx",
-      "tests/worker/products.test.ts"
+      "src/client/pages/products/list.tsx",
+      "src/client/components/Scanner.tsx"
     ],
     "notes": []
   },
@@ -901,9 +900,9 @@
       "id": "P3-S02",
       "phase": "P3",
       "title": "Product create/edit with variants, units, barcode, opening stock",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P3-S01"
       ],
@@ -949,15 +948,20 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-03T04:09:35Z",
+      "notes": [
+        "2026-12-03T03:52:23Z — started",
+        "2026-12-03T04:09:35Z — Product create/detail/edit/archive, quick-added catalog choices, normalized variants, barcode and low-stock settings, atomic opening entries, quoted purchase-unit conversion and price audits. Explicit opening inventory value may be unknown independently of the quote. Tests: 8 product plus 1 shared cancellation Workerd, 8 Chromium at 375x812 and 1280x800, plus 2 focused variant-name checks. Full serial Workerd 111/111, full selected Chromium 36/36, TypeScript and build pass. Security gate 1-3 tenant and typed references, role-based projections, strict input and exact Origin; 4 exact paisa and q3; 5 atomic guarded batch, revision and local-day cutoff; 6 actor-bound replay and terminal cancellation; 7-8 existing session/password checks; 9 authorized projections and generic errors; 10 escaped UI and existing security headers. No live or Android device verification.",
+        "2026-12-03T04:09:35Z — REVIEW FIXED: Independent review found ambiguous generated variant labels, limited Default transition and unresolved retry lock. Added variant rename and explicit archive/restore when another variant stays active, documented replay of current authorized fields, and added transactional cancellation and late write rollback tests."
+      ],
+      "review_state": "fixed"
     },
     {
       "id": "P3-S03",
       "phase": "P3",
       "title": "Product list: search, filters, barcode scan, quick price edit",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P3-S02"
@@ -1772,6 +1776,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-02T17:21:27Z",
+  "last_saved": "2026-12-03T04:09:35Z",
   "last_full_progress_save": "2026-12-02T17:21:27Z"
 }

@@ -63,3 +63,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - The directory opens from More. The list groups customers and suppliers and supports name or mobile search, outstanding due, and archived contacts. Due chips use the shared money component.
 - Add and edit use the existing sheet. Shared mobile numbers get an advisory, and archive requires confirmation. If a create response is lost, recovery checks the existing request and requires the same details to retry. Browser storage holds only the scoped reference and fingerprint.
+
+## 2026-12-03 · P3-S02 product form
+
+- Details and variants share one page with the workspace's existing fields and a sticky Save button. Quick-add sits beside the relevant catalog picker. Generated variants show their attribute combination and let staff enter the price, barcode and quantities for each row.
+- The form shows the purchase quote per sale unit and accepts a separate total for opening inventory. Edit mode shows existing stock and allows new opening entries only for new variants. Pending saves can be checked after a reload.

@@ -14,6 +14,7 @@ const Users = lazy(() => import('./users'))
 const Password = lazy(() => import('./users/password'))
 const Catalog = lazy(() => import('./catalog'))
 const Parties = lazy(() => import('./parties'))
+const Products = lazy(() => import('./products'))
 
 export default function Workspace({ user, signOut, busy, error }: {
   user: SessionUser; signOut: () => void; busy: boolean; error: boolean
@@ -53,6 +54,7 @@ export default function Workspace({ user, signOut, busy, error }: {
       {status !== 'suspended' && <Router>
         {permits('tenant.manage') ? <AdminDashboard path="/" /> : <RoutePanel path="/" title={text.home}>{text.ready}</RoutePanel>}
         {items.map(item => item.url === '/shops' ? <Shops key={item.url} path={item.url} /> :
+          item.url === '/products' ? <Products key={item.url} path={item.url} /> :
           item.url === '/dashboard' && permits('tenant.manage') ? <AdminDashboard key={item.url} path={item.url} /> :
           item.url === '/more' ? <MorePanel key={item.url} path={item.url} name={user.name} showSettings={permits('shop.manage')}
             showStaff={canManageUsers} showPassword={shopUser} showCatalog={canViewCatalog} showParties={canViewParties} /> :
@@ -64,6 +66,7 @@ export default function Workspace({ user, signOut, busy, error }: {
         {shopUser ? [<Password key="/password" path="/password" />] : []}
         {canViewCatalog ? [<Catalog key="/catalog" path="/catalog" />] : []}
         {canViewParties ? [<Parties key="/parties" path="/parties" />] : []}
+        {canViewCatalog ? [<Products key="/products/:id" path="/products/:id" />] : []}
         <RoutePanel default title={text.workspace}>{text.missing}</RoutePanel>
       </Router>}
       <div class="account-action">
