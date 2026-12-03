@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { optional, safeParse, strictObject, type InferOutput } from 'valibot'
 import { catalogId, catalogNameKey, catalogReference } from '../../shared/catalog'
-import { newProduct, productChanges, type Product, type ProductSummary, type ProductVariant } from '../../shared/products'
+import { newProduct, productChanges, type Product, type ProductList, type ProductListItem, type ProductVariant } from '../../shared/products'
 import { hasPermission } from '../../shared/roles'
 import type { App } from '../env'
 import { businessDay } from '../lib/dates'
@@ -190,14 +190,46 @@ function editVariants(c: Context<App>, productId: number, rows: VariantWrite[]) 
 }
 
 products.get('/', view, async c => {
+  const query = (c.req.query('q') ?? '').trim()
   const after = c.req.query('after')
-  const id = after === undefined ? 0 : idOf(after)
-  if (after !== undefined && !id) return c.json(invalid, 400)
-  const { results } = await c.env.DB.prepare(`SELECT id,name,is_active AS isActive FROM products
-    WHERE tenant_id=? AND id>? ORDER BY id LIMIT 51`).bind(c.var.tenantId, id)
-    .all<Omit<ProductSummary, 'isActive'> & { isActive: number }>()
-  const products = results.slice(0, 50).map(row => ({ ...row, isActive: row.isActive === 1 }))
-  return c.json({ products, next: results.length > 50 ? products[49].id : null })
+  const page = c.req.query('page')
+  const category = c.req.query('category')
+  const low = c.req.query('low')
+  const cursor = after === undefined ? null : idOf(after)
+  const pageNumber = page === undefined ? 1 : idOf(page)
+  const categoryId = category === undefined ? null : idOf(category)
+  if (query.length > 120 || cursor === 0 || categoryId === 0 || !pageNumber || pageNumber > 1000
+    || (after !== undefined && page !== undefined) || (low !== undefined && low !== '0' && low !== '1')) {
+    return c.json(invalid, 400)
+  }
+
+  type ListRow = Omit<ProductListItem, 'isActive' | 'variants'> & { isActive: number; variantsJson: string }
+  type ListVariant = Omit<ProductListItem['variants'][number], 'isActive'> & { isActive: number }
+  const { results } = await c.env.DB.prepare(`
+    WITH filtered AS (
+      SELECT p.id,p.name,p.is_active,p.category_id,p.revision FROM products p
+      WHERE p.tenant_id=?1 AND p.id>coalesce(?2,0) AND (?3 IS NULL OR p.category_id=?3)
+        AND (?4='' OR instr(lower(p.name),lower(?4))>0 OR p.id=(
+          SELECT b.product_id FROM product_variants b WHERE b.tenant_id=?1 AND b.barcode=?4
+        ))
+        AND (?5=0 OR (p.is_active=1 AND EXISTS (
+          SELECT 1 FROM product_variants l WHERE l.tenant_id=?1 AND l.product_id=p.id
+            AND l.is_active=1 AND l.stock<=l.low_stock
+        )))
+      ORDER BY p.id LIMIT 51 OFFSET ?6
+    )
+    SELECT p.id,p.name,p.is_active AS isActive,p.category_id AS categoryId,c.name AS categoryName,p.revision,
+      (SELECT json_group_array(json_object('id',v.id,'name',v.name,'isActive',v.is_active,'barcode',v.barcode,
+        'salePrice',v.sale_price,'stock',v.stock,'lowStock',v.low_stock) ORDER BY v.id)
+        FROM product_variants v WHERE v.tenant_id=?1 AND v.product_id=p.id) AS variantsJson
+    FROM filtered p LEFT JOIN catalog_items c ON c.tenant_id=?1 AND c.id=p.category_id AND c.type='category'
+    ORDER BY p.id
+  `).bind(c.var.tenantId, cursor, categoryId, query, Number(low === '1'), (pageNumber - 1) * 50).all<ListRow>()
+  const products = results.slice(0, 50).map(({ variantsJson, ...row }) => ({
+    ...row, isActive: row.isActive === 1,
+    variants: (JSON.parse(variantsJson) as ListVariant[]).map(variant => ({ ...variant, isActive: variant.isActive === 1 })),
+  }))
+  return c.json<ProductList>({ products, next: results.length > 50 ? products[49].id : null })
 })
 
 products.get('/creation', manage, async c => {

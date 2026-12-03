@@ -78,3 +78,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - More opens a day or month view with a period total and recent category suggestions. Sales staff use the add form and can verify their own pending save. Managers and shop admins can also see history and make corrections.
 - A correction during the shop's business day shows the voided original and replacement together in history. The form requires a reason for corrections and voids.
+
+## 2026-12-03 · P3-S03 product list
+
+- The product list shows each variant's sale price and stock, with category and low-stock filters. Search uses the variant barcode or product name. Results load in pages and show a skeleton during the first request for a new search.
+- The barcode sheet offers camera scanning when supported and a field for typing or a keyboard scanner. Inline price changes use the same revision and pending-save recovery as the product form.

@@ -11,6 +11,7 @@ import { copy } from '../../lib/i18n'
 import { subscription, user } from '../../lib/store'
 import { CatalogQuickAdd } from '../catalog/quick-add'
 import { productLabels } from './labels'
+import { fingerprint, parseDecimal, storedIntent } from './draft'
 
 type Picker = 'category' | 'brand' | 'unit'
 type Catalog = Record<Picker | 'attribute' | 'attribute_value', CatalogItem[]>
@@ -19,34 +20,11 @@ type VariantDraft = {
   id?: number; name: string; barcode: string; salePrice: string; lowStock: string
   openingStock: string; openingValue: string; stock?: number; isActive: boolean; values: Value[]
 }
-type Intent = { ref: string; hash: string }
 const catalogTypes = ['category', 'brand', 'unit', 'attribute', 'attribute_value'] as const
 const blankVariant = (): VariantDraft => ({
   name: 'Default', barcode: '', salePrice: '', lowStock: '', openingStock: '', openingValue: '', isActive: true, values: [],
 })
 const display = (value: number, scale: number) => String(value / scale)
-
-function parseDecimal(value: string, digits: number) {
-  const text = value.trim().replace(/[০-৯]/g, digit => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
-  if (!new RegExp('^\\d{1,12}(?:\\.\\d{1,' + digits + '})?$').test(text)) return NaN
-  const [whole, fraction = ''] = text.split('.')
-  const integer = Number(whole) * 10 ** digits + Number(fraction.padEnd(digits, '0'))
-  return Number.isSafeInteger(integer) ? integer : NaN
-}
-
-function storedIntent(key: string): Intent | null {
-  const raw = sessionStorage.getItem(key)
-  if (!raw) return null
-  const value: unknown = JSON.parse(raw)
-  if (!value || typeof value !== 'object' || !('ref' in value) || !('hash' in value) ||
-    typeof value.ref !== 'string' || typeof value.hash !== 'string') throw new Error('Invalid recovery data')
-  return { ref: value.ref, hash: value.hash }
-}
-
-async function fingerprint(ref: string, body: object) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([ref, body])))
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
-}
 
 export default function ProductForm({ id }: { id: string }) {
   const text = productLabels()

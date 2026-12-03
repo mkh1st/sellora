@@ -43,6 +43,67 @@ test('creates, edits and archives a product with a default variant and opening s
   await expect(row.locator('..')).toContainText('Archived')
 })
 
+test('finds a low-stock product, accepts a keyboard barcode and saves a price inline', async ({ page }, testInfo) => {
+  await openProducts(page)
+  const code = 'SCAN-' + crypto.randomUUID().slice(0, 8)
+  const name = 'Search fitting ' + code.slice(-8)
+  await page.getByRole('link', { name: 'Add product' }).click()
+  await page.getByLabel('Product name').fill(name)
+  await page.getByLabel('Barcode', { exact: true }).fill(code)
+  await page.getByLabel('Sale price (৳)').fill('2.50')
+  await page.getByRole('button', { name: 'Save product' }).click()
+  const search = page.getByRole('searchbox', { name: 'Search by name or barcode' })
+  await search.fill(name)
+  await page.getByLabel('Low stock only').check()
+  const product = page.getByRole('listitem').filter({ has: page.getByRole('link', { name, exact: true }) })
+  await expect(product).toContainText('In stock')
+  await search.fill('missing-' + code)
+  await expect(product).toHaveCount(0)
+  await page.getByRole('button', { name: 'Scan barcode' }).click()
+  await page.getByRole('dialog').getByLabel('Barcode', { exact: true }).fill(code)
+  await page.getByRole('dialog').getByLabel('Barcode', { exact: true }).press('Enter')
+  await expect(search).toHaveValue(code)
+  await product.getByRole('button', { name: /Edit price/ }).click()
+  await product.getByLabel('Sale price (৳)').fill('3.75')
+  await product.getByRole('button', { name: 'Save price' }).click()
+  await expect(product).toContainText('3.75')
+  await page.reload()
+  await search.fill(code)
+  await expect(product).toContainText('3.75')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('product-list.png'), fullPage: true })
+})
+
+test('uses a detected barcode and releases the camera stream', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(globalThis, 'BarcodeDetector', {
+      value: class {
+        static async getSupportedFormats() { return ['code_128'] }
+        async detect() { return [{ rawValue: 'CAMERA-123' }] }
+      },
+      configurable: true,
+    })
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+      const canvas = document.createElement('canvas')
+      const stream = canvas.captureStream()
+      canvas.getContext('2d')!.fillRect(0, 0, 10, 10)
+      const track = stream.getVideoTracks()[0]
+      const stop = track.stop.bind(track)
+      track.stop = () => {
+        stop()
+        document.documentElement.dataset.cameraReleased = track.readyState
+      }
+      return stream
+    } })
+  })
+  await openProducts(page)
+  await page.getByRole('button', { name: 'Scan barcode' }).click()
+  await page.getByRole('button', { name: 'Start camera' }).click()
+  await expect(page.getByRole('searchbox')).toHaveValue('CAMERA-123')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-camera-released', 'ended')
+})
+
 test('generates priced variants from catalog values', async ({ page }) => {
   await openProducts(page)
   const name = 'Adapter ' + crypto.randomUUID().slice(0, 8)

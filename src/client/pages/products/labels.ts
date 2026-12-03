@@ -23,6 +23,9 @@ const en = {
   chooseUnit: 'Select a unit', addOption: 'Quick add', noValues: 'Add attribute values in Catalog.',
   more: 'Load more', valueLimit: 'Choose fewer values to generate up to 24 variants.',
   openingHint: 'Leave the total blank if the opening value is unknown.',
+  search: 'Search by name or barcode', scan: 'Scan barcode', allCategories: 'All categories',
+  lowOnly: 'Low stock only', onHand: 'In stock', editPrice: 'Edit price', savePrice: 'Save price',
+  noMatches: 'No products match these filters.', invalidPrice: 'Enter a valid sale price greater than zero.',
 }
 const bn: typeof en = {
   title: 'পণ্য', add: 'পণ্য যোগ করুন', edit: 'পণ্য সম্পাদনা', back: 'পণ্যে ফিরুন',
@@ -47,5 +50,8 @@ const bn: typeof en = {
   chooseUnit: 'একক বাছুন', addOption: 'দ্রুত যোগ', noValues: 'ক্যাটালগে বৈশিষ্ট্যের মান যোগ করুন।',
   more: 'আরও দেখুন', valueLimit: 'সর্বোচ্চ ২৪টি ধরন তৈরির জন্য কম মান বাছুন।',
   openingHint: 'প্রারম্ভিক মজুতের মূল্য জানা না থাকলে মোট মূল্য খালি রাখুন।',
+  search: 'নাম বা বারকোড দিয়ে খুঁজুন', scan: 'বারকোড স্ক্যান', allCategories: 'সব বিভাগ',
+  lowOnly: 'শুধু কম মজুত', onHand: 'মজুতে', editPrice: 'দাম বদলান', savePrice: 'দাম সংরক্ষণ করুন',
+  noMatches: 'এই ফিল্টারে কোনো পণ্য নেই।', invalidPrice: 'শূন্যের বেশি সঠিক বিক্রয় মূল্য লিখুন।',
 }
 export const productLabels = () => language.value === 'bn' ? bn : en

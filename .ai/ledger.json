@@ -1,16 +1,17 @@
 {
   "project": "Sellora",
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
-  "current_phase": "P3",
+  "current_phase": "P5",
   "current_task": {
-    "id": "P3-S03",
-    "title": "Product list: search, filters, barcode scan, quick price edit",
-    "details": "Find any product in under a second by name or barcode (camera or scanner), see stock and price, and change a price inline.",
-    "next_action": "Do step P3-S03 — start with: GET /api/products?q=&category=&low=1&page=",
+    "id": "P5-S01",
+    "title": "Purchase entry (with or without supplier) updates stock and cost",
+    "details": "Record goods bought: optional supplier, lines in purchase unit with price, discount, paid/due, cash/digital; stock and cost update atomically.",
+    "next_action": "Do step P5-S01 — start with: POST /api/purchases: exact conversion, original line snapshots, weighted pool value, guarded stock movements and supplier due, and durable replay per plan §6",
     "files": [
-      "src/worker/routes/products.ts",
-      "src/client/pages/products/list.tsx",
-      "src/client/components/Scanner.tsx"
+      "src/worker/routes/purchases.ts",
+      "src/worker/lib/stock.ts",
+      "src/client/pages/purchases/*",
+      "tests/worker/purchases.test.ts"
     ],
     "notes": []
   },
@@ -960,9 +961,9 @@
       "id": "P3-S03",
       "phase": "P3",
       "title": "Product list: search, filters, barcode scan, quick price edit",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P3-S02"
       ],
@@ -997,8 +998,12 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-03T10:35:11Z",
+      "notes": [
+        "2026-12-03T04:25:34Z — started",
+        "2026-12-03T10:35:11Z — Product name and exact barcode search, category and low stock filters, cursor paging, camera/keyboard fallback and guarded audited inline sale price edit. Workerd: 11 product tests passed; five warmed samples each across 2,000 products peaked at 29 ms by name and 90 ms by barcode in a serial run (parallel run peaked at 182 ms by name under contention). Chromium: 18 product/journey cases passed at 375x812 and 1280x800; simulated detection verified release, no Android emulator or physical camera. Security gate 1-10 checked against tenant/role/cost tests, validation, revision/operation replay and existing auth/header controls. Build passed."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P4-S01",
@@ -1109,7 +1114,7 @@
       "phase": "P5",
       "title": "Purchase entry (with or without supplier) updates stock and cost",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P3-S02",
@@ -1786,6 +1791,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-03T04:10:16Z",
+  "last_saved": "2026-12-03T10:35:11Z",
   "last_full_progress_save": "2026-12-03T04:10:16Z"
 }

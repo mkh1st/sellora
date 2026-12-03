@@ -44,6 +44,13 @@ export type ProductVariant = ProductSummary & {
   barcode: string | null; salePrice: number; lowStock: number; stock: number
   values: { attributeId: number; valueId: number }[]
 }
+export type ProductListItem = ProductSummary & {
+  categoryId: number | null
+  categoryName: string | null
+  revision: number
+  variants: Omit<ProductVariant, 'values'>[]
+}
+export type ProductList = { products: ProductListItem[]; next: number | null }
 export type Product = ProductSummary & {
   categoryId: number | null; brandId: number | null; saleUnitId: number | null
   purchaseUnitId: number | null; unitRate: number; purchasePrice?: number | null
