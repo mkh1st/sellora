@@ -2,7 +2,7 @@ import type { TargetedSubmitEvent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { safeParse } from 'valibot'
 import { hasPermission } from '../../../shared/roles'
-import { adjustStock, adjustmentTypes, type AdjustmentType, type StockHistoryResponse, type StockMovement } from '../../../shared/stock'
+import { adjustStock, adjustmentTypes, recoverStockAdjust, type AdjustmentType, type StockHistoryResponse, type StockMovement } from '../../../shared/stock'
 import { Button, Empty, Field, Money, Sheet } from '../../components/ui'
 import { api, ApiError } from '../../lib/api'
 import { copy } from '../../lib/i18n'
@@ -14,6 +14,24 @@ export type StockTarget = {
   variantId: number
   label: string
   stock: number
+}
+
+type Intent = { clientRef: string; variantId: number; hash: string }
+type Recovery = { movement: StockMovement | null; cancelled?: boolean }
+
+function adjustKey(tenantId: number | null, userId: number, variantId: number) {
+  return `sellora:stock-adjust:${tenantId}:${userId}:${variantId}`
+}
+
+function readIntent(key: string): Intent | null {
+  const stored = localStorage.getItem(key)
+  if (stored === null) return null
+  const { hash, ...record } = JSON.parse(stored)
+  const parsed = safeParse(recoverStockAdjust, record)
+  if (!parsed.success || typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) {
+    throw new Error('Invalid stock adjustment retry record')
+  }
+  return { ...parsed.output, hash }
 }
 
 function parseScaled(raw: string, decimals: number): number | null {
@@ -28,28 +46,93 @@ function parseScaled(raw: string, decimals: number): number | null {
   return Number.isSafeInteger(total) ? total : null
 }
 
+async function hashPayload(key: string, payload: unknown) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([key, payload])))
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export function StockAdjustSheet({ target, onClose, onSaved }: {
   target: StockTarget
   onClose: () => void
   onSaved: () => void
 }) {
   const text = stockCopy()
-  const showCost = hasPermission(user.value?.role ?? '', 'cost.view')
+  const actor = user.value!
+  const key = adjustKey(actor.tenantId, actor.id, target.variantId)
+  const sameActor = () => user.value?.id === actor.id && user.value?.tenantId === actor.tenantId
+  const showCost = hasPermission(actor.role, 'cost.view')
   const [type, setType] = useState<AdjustmentType>('damage')
   const [quantity, setQuantity] = useState('')
   const [value, setValue] = useState('')
   const [reason, setReason] = useState('')
+  const [pending, setPending] = useState<Intent | null>(null)
+  const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const clientRef = useRef(crypto.randomUUID())
+  const inFlight = useRef(false)
 
-  function resetRef() {
-    clientRef.current = crypto.randomUUID()
+  useEffect(() => {
+    function sync() {
+      try {
+        setPending(readIntent(key))
+        setChecked(false)
+      } catch {
+        setError(text.storageError)
+      }
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key === key) sync()
+    }
+    sync()
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [key])
+
+  async function clearIntent(intent: Intent) {
+    if (!sameActor()) return
+    await navigator.locks.request(key, () => {
+      if (!sameActor()) return
+      if (readIntent(key)?.clientRef === intent.clientRef) localStorage.removeItem(key)
+      setPending(readIntent(key))
+    })
+    setChecked(false)
+  }
+
+  async function recover(discard: boolean) {
+    if (!pending || (discard && !checked) || inFlight.current) return
+    inFlight.current = true
+    setBusy(true)
+    setError('')
+    try {
+      const query = new URLSearchParams({ clientRef: pending.clientRef, variantId: String(pending.variantId) })
+      const outcome = await api<Recovery>(
+        discard ? '/stock/adjust/recovery' : '/stock/adjust/recovery?' + query,
+        discard ? { method: 'POST', body: { clientRef: pending.clientRef, variantId: pending.variantId } } : undefined,
+      )
+      if (!sameActor()) return
+      if (outcome.movement) {
+        await clearIntent(pending)
+        onSaved()
+        onClose()
+      } else if (outcome.cancelled) {
+        await clearIntent(pending)
+        setError(text.discarded)
+      } else {
+        setChecked(true)
+        setError(text.retryNotice)
+      }
+    } catch {
+      if (sameActor()) setError(text.saveError)
+    } finally {
+      inFlight.current = false
+      setBusy(false)
+    }
   }
 
   async function submit(event: TargetedSubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    event.stopPropagation()
+    if (busy || inFlight.current) return
     const qty = parseScaled(quantity, 3)
     const parsedValue = type === 'manual_add' && showCost && value.trim() !== ''
       ? parseScaled(value, 2)
@@ -58,36 +141,86 @@ export function StockAdjustSheet({ target, onClose, onSaved }: {
       setError(text.invalid)
       return
     }
-    const payload = {
-      clientRef: clientRef.current,
+    const details = {
       variantId: target.variantId,
       type,
       quantity: qty ?? 0,
       ...(type === 'manual_add' && parsedValue !== undefined ? { value: parsedValue } : {}),
-      reason,
+      reason: reason.trim(),
     }
-    const parsed = safeParse(adjustStock, payload)
+    const parsed = safeParse(adjustStock, { ...details, clientRef: '00000000-0000-4000-8000-000000000000' })
     if (!parsed.success) {
       setError(text.invalid)
       return
     }
+
+    inFlight.current = true
     setBusy(true)
     setError('')
+    let intent: Intent | null = null
     try {
-      await api('/stock/adjust', { method: 'POST', body: parsed.output })
+      const hash = await hashPayload(key, details)
+      intent = await navigator.locks.request(key, () => {
+        if (!sameActor()) return null
+        const existing = readIntent(key)
+        setPending(existing)
+        if (existing) return checked && existing.hash === hash ? existing : null
+        const next: Intent = { clientRef: crypto.randomUUID(), variantId: target.variantId, hash }
+        localStorage.setItem(key, JSON.stringify(next))
+        setPending(next)
+        return next
+      })
+    } catch {
+      inFlight.current = false
+      setBusy(false)
+      setError(text.storageError)
+      return
+    }
+    if (!sameActor()) {
+      inFlight.current = false
+      setBusy(false)
+      return
+    }
+    if (!intent) {
+      inFlight.current = false
+      setBusy(false)
+      setError(checked ? text.mismatch : text.pendingNotice)
+      return
+    }
+
+    try {
+      await api<Recovery>('/stock/adjust', { method: 'POST', body: { ...details, clientRef: intent.clientRef } })
+      if (!sameActor()) return
+      await clearIntent(intent)
       onSaved()
       onClose()
     } catch (cause) {
-      if (cause instanceof ApiError) {
-        if (cause.error === 'INSUFFICIENT_STOCK') setError(text.insufficient)
-        else if (cause.error === 'STOCK_CHANGED') setError(text.changed)
-        else if (cause.status === 400) setError(text.invalid)
-        else setError(text.saveError)
-        if (cause.status >= 400 && cause.status < 500) resetRef()
-      } else {
-        setError(text.saveError)
+      if (!sameActor()) return
+      if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) {
+        const closed = await api<Recovery>('/stock/adjust/recovery', {
+          method: 'POST',
+          body: { clientRef: intent.clientRef, variantId: intent.variantId },
+        }).catch(() => null)
+        if (!sameActor()) return
+        if (closed?.movement) {
+          await clearIntent(intent)
+          onSaved()
+          onClose()
+          return
+        }
+        if (closed?.cancelled) {
+          await clearIntent(intent)
+          if (cause.error === 'INSUFFICIENT_STOCK') setError(text.insufficient)
+          else if (cause.error === 'STOCK_CHANGED') setError(text.changed)
+          else if (cause.status === 400) setError(text.invalid)
+          else setError(text.saveError)
+          return
+        }
       }
+      setChecked(false)
+      setError(text.pendingNotice)
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
@@ -98,29 +231,34 @@ export function StockAdjustSheet({ target, onClose, onSaved }: {
         <strong>{target.label}</strong>
         <span>{text.currentStock}: {target.stock / 1000}</span>
       </div>
+      {pending && <div class="stock-form">
+        <p role="alert">{checked ? text.retryNotice : text.pendingNotice}</p>
+        <div class="sheet-actions">
+          <Button disabled={busy} onClick={() => void recover(false)}>{text.checkPending}</Button>
+          {checked && <Button disabled={busy} onClick={() => void recover(true)}>{text.cancelPending}</Button>}
+        </div>
+      </div>}
       <label class="field">
         <span>{text.type}</span>
-        <select value={type} disabled={busy} onChange={event => {
-          setType(event.currentTarget.value as AdjustmentType)
-          resetRef()
-        }}>
+        <select value={type} disabled={busy || Boolean(pending && !checked)}
+          onChange={event => setType(event.currentTarget.value as AdjustmentType)}>
           {adjustmentTypes.map(item => <option key={item} value={item}>{text.types[item]}</option>)}
         </select>
       </label>
-      <Field label={text.quantity} type="text" inputMode="decimal" required disabled={busy}
-        value={quantity} onInput={event => { setQuantity(event.currentTarget.value); resetRef() }} />
+      <Field label={text.quantity} type="text" inputMode="decimal" required disabled={busy || Boolean(pending && !checked)}
+        value={quantity} onInput={event => setQuantity(event.currentTarget.value)} />
       {type === 'manual_add' && showCost && <>
-        <Field label={text.value} type="text" inputMode="decimal" disabled={busy}
-          value={value} onInput={event => { setValue(event.currentTarget.value); resetRef() }} />
+        <Field label={text.value} type="text" inputMode="decimal" disabled={busy || Boolean(pending && !checked)}
+          value={value} onInput={event => setValue(event.currentTarget.value)} />
         <small>{text.valueHint}</small>
       </>}
-      <Field label={text.reason} type="text" maxLength={500} required disabled={busy}
+      <Field label={text.reason} type="text" maxLength={500} required disabled={busy || Boolean(pending && !checked)}
         placeholder={text.reasonPlaceholder}
-        value={reason} onInput={event => { setReason(event.currentTarget.value); resetRef() }} />
+        value={reason} onInput={event => setReason(event.currentTarget.value)} />
       {error && <p role="alert">{error}</p>}
       <div class="sheet-actions">
         <Button onClick={onClose} disabled={busy}>{text.close}</Button>
-        <Button class="primary" type="submit" disabled={busy}>{busy ? text.saving : text.save}</Button>
+        <Button class="primary" type="submit" disabled={busy || Boolean(pending && !checked)}>{busy ? text.saving : text.save}</Button>
       </div>
     </form>
   </Sheet>

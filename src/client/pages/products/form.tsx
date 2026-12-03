@@ -250,7 +250,8 @@ function Editor({ product, catalog, setCatalog, onRefresh }: {
     } finally { setBusy(false) }
   }
 
-  return <form class="product-layout" onSubmit={event => void save(event)}>
+  return <>
+    <form class="product-layout" onSubmit={event => void save(event)}>
     <section class="product-section" aria-label={text.details}>
       {field(text.name, name, setName, false, true)}
       <div class="product-fields">
@@ -331,6 +332,7 @@ function Editor({ product, catalog, setCatalog, onRefresh }: {
         {editable && product && <Button disabled={disabled} onClick={() => setConfirm(true)}>{text.archive}</Button>}
       </div>
     </div>
+    </form>
     {confirm && <Sheet title={text.archivePrompt} open onClose={() => setConfirm(false)}>
       <p>{text.archiveHelp}</p>
       <div class="sheet-actions">
@@ -341,5 +343,5 @@ function Editor({ product, catalog, setCatalog, onRefresh }: {
     {adjustTarget && <StockAdjustSheet target={adjustTarget} onClose={() => setAdjustTarget(undefined)}
       onSaved={onRefresh} />}
     {historyTarget && <StockHistorySheet target={historyTarget} onClose={() => setHistoryTarget(undefined)} />}
-  </form>
+  </>
 }
