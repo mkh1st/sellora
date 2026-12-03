@@ -1,4 +1,5 @@
 import { maxPurchaseTotal } from '../../shared/purchases'
+import type { AdjustmentType } from '../../shared/stock'
 
 export function purchaseBaseQuantity(quantity: number, rate: number) {
   const entered = BigInt(quantity) * BigInt(rate)
@@ -40,4 +41,35 @@ export function undoStockReceipt(stock: number, value: number | null, qty: numbe
   const remaining = value - delta
   if (remaining < 0 || (nextStock <= 0 && remaining !== 0) || nextStock < -maxPurchaseTotal) return null
   return { nextStock, nextValue: nextStock < 0 ? null : remaining, delta: -delta }
+}
+
+export function adjustStockValue(
+  stock: number,
+  value: number | null,
+  type: AdjustmentType,
+  quantity: number,
+  knownValue?: number | null,
+): { signedQty: number; nextStock: number; nextValue: number | null; delta: number | null } | null {
+  if (type === 'manual_add') {
+    const nextStock = stock + quantity
+    if (nextStock > maxPurchaseTotal) return null
+    if (knownValue !== undefined && knownValue !== null) {
+      const received = receiveStock(stock, value, quantity, knownValue)
+      return received ? { signedQty: quantity, ...received } : null
+    }
+    return {
+      signedQty: quantity,
+      nextStock,
+      nextValue: nextStock === 0 ? 0 : null,
+      delta: null,
+    }
+  }
+  const nextStock = stock - quantity
+  if (nextStock < -maxPurchaseTotal) return null
+  if (stock < 0) return { signedQty: -quantity, nextStock, nextValue: null, delta: null }
+  if (stock === 0) return { signedQty: -quantity, nextStock, nextValue: null, delta: 0 }
+  if (value === null) return { signedQty: -quantity, nextStock, nextValue: nextStock === 0 ? 0 : null, delta: null }
+  if (nextStock <= 0) return { signedQty: -quantity, nextStock, nextValue: nextStock === 0 ? 0 : null, delta: -value }
+  const removed = roundedShare(value, quantity, stock)
+  return { signedQty: -quantity, nextStock, nextValue: value - removed, delta: -removed }
 }

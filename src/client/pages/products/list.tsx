@@ -9,9 +9,12 @@ import { copy } from '../../lib/i18n'
 import { subscription, user } from '../../lib/store'
 import { productLabels } from './labels'
 import { QuickPrice } from './quick-price'
+import { StockAdjustSheet, StockHistorySheet, type StockTarget } from '../stock/adjust-sheet'
+import { stockCopy } from '../stock/copy'
 
 export default function ProductList() {
   const text = productLabels()
+  const stockText = stockCopy()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [low, setLow] = useState(false)
@@ -23,9 +26,12 @@ export default function ProductList() {
   const [reload, setReload] = useState(0)
   const [scan, setScan] = useState(false)
   const [target, setTarget] = useState<number>()
+  const [adjustTarget, setAdjustTarget] = useState<StockTarget>()
+  const [historyTarget, setHistoryTarget] = useState<StockTarget>()
   const searchInput = useRef<HTMLInputElement>(null)
   const loadMore = useRef<AbortController>(undefined)
   const editable = hasPermission(user.value?.role ?? '', 'catalog.manage') && subscription.value !== 'read-only'
+  const canAdjust = hasPermission(user.value?.role ?? '', 'stock.adjust') && subscription.value !== 'read-only'
   const params = new URLSearchParams()
   if (search.trim()) params.set('q', search.trim())
   if (category) params.set('category', category)
@@ -125,6 +131,19 @@ export default function ProductList() {
             {editable && product.isActive && variant.isActive && target !== variant.id &&
               <Button aria-label={text.editPrice + ' ' + product.name + ' ' + variant.name}
                 onClick={() => setTarget(variant.id)}>{text.editPrice}</Button>}
+            {canAdjust && product.isActive && variant.isActive &&
+              <Button aria-label={stockText.adjustButton + ' ' + product.name + ' ' + variant.name}
+                onClick={() => setAdjustTarget({
+                  variantId: variant.id,
+                  label: variant.name === 'Default' ? product.name : product.name + ' / ' + variant.name,
+                  stock: variant.stock,
+                })}>{stockText.adjustButton}</Button>}
+            <Button aria-label={stockText.historyButton + ' ' + product.name + ' ' + variant.name}
+              onClick={() => setHistoryTarget({
+                variantId: variant.id,
+                label: variant.name === 'Default' ? product.name : product.name + ' / ' + variant.name,
+                stock: variant.stock,
+              })}>{stockText.historyButton}</Button>
           </div>
           {target === variant.id && <QuickPrice product={product} variant={variant}
             editable={editable && product.isActive && variant.isActive}
@@ -137,5 +156,8 @@ export default function ProductList() {
       setScan(false)
       requestAnimationFrame(() => searchInput.current?.focus())
     }} />}
+    {adjustTarget && <StockAdjustSheet target={adjustTarget} onClose={() => setAdjustTarget(undefined)}
+      onSaved={() => setReload(value => value + 1)} />}
+    {historyTarget && <StockHistorySheet target={historyTarget} onClose={() => setHistoryTarget(undefined)} />}
   </section>
 }

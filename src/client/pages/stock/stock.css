@@ -1,0 +1,87 @@
+.stock-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.stock-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+  color: var(--muted, #57606a);
+}
+
+.stock-history-list {
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.stock-history-item {
+  border: 1px solid var(--border, #d8dee4);
+  border-radius: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.stock-history-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.stock-qty {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.stock-qty[data-sign="plus"] {
+  color: var(--ok, #1a7f37);
+}
+
+.stock-qty[data-sign="minus"] {
+  color: var(--danger, #cf222e);
+}
+
+.stock-low-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.stock-low-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid var(--border, #d8dee4);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
+
+.stock-low-row input[type="checkbox"] {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.stock-low-info {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.stock-low-metrics {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  gap: 0.15rem;
+}

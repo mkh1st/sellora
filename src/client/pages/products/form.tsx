@@ -12,6 +12,8 @@ import { subscription, user } from '../../lib/store'
 import { CatalogQuickAdd } from '../catalog/quick-add'
 import { productLabels } from './labels'
 import { fingerprint, parseDecimal, storedIntent } from './draft'
+import { StockAdjustSheet, StockHistorySheet, type StockTarget } from '../stock/adjust-sheet'
+import { stockCopy } from '../stock/copy'
 
 type Picker = 'category' | 'brand' | 'unit'
 type Catalog = Record<Picker | 'attribute' | 'attribute_value', CatalogItem[]>
@@ -54,18 +56,22 @@ export default function ProductForm({ id }: { id: string }) {
       <a class="button" href="/products">{text.back}</a>
     </div>
     {error ? <div><p role="alert">{text.loadError}</p><Button onClick={() => setAttempt(value => value + 1)}>{copy.value.retry}</Button></div>
-      : catalog ? <Editor key={product?.id ?? 'new'} product={product} catalog={catalog} setCatalog={setCatalog} />
+      : catalog ? <Editor key={product ? `${product.id}:${product.variants.map(v => v.stock).join(',')}` : 'new'}
+        product={product} catalog={catalog} setCatalog={setCatalog}
+        onRefresh={() => setAttempt(value => value + 1)} />
       : <p role="status">{copy.value.loading}</p>}
   </section>
 }
 
-function Editor({ product, catalog, setCatalog }: {
-  product?: Product; catalog: Catalog; setCatalog: (catalog: Catalog) => void
+function Editor({ product, catalog, setCatalog, onRefresh }: {
+  product?: Product; catalog: Catalog; setCatalog: (catalog: Catalog) => void; onRefresh: () => void
 }) {
   const text = productLabels()
+  const stockText = stockCopy()
   const { route } = useLocation()
   const actor = user.value
   const editable = hasPermission(actor?.role ?? '', 'catalog.manage') && subscription.value !== 'read-only' && product?.isActive !== false
+  const canAdjust = hasPermission(actor?.role ?? '', 'stock.adjust') && subscription.value !== 'read-only' && product?.isActive !== false
   const showCost = hasPermission(actor?.role ?? '', 'cost.view')
   const key = 'sellora-product:' + actor?.tenantId + ':' + actor?.id + ':' + (product?.id ?? 'new')
   const [initial] = useState(() => {
@@ -77,6 +83,8 @@ function Editor({ product, catalog, setCatalog }: {
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [message, setMessage] = useState('')
+  const [adjustTarget, setAdjustTarget] = useState<StockTarget>()
+  const [historyTarget, setHistoryTarget] = useState<StockTarget>()
   const [name, setName] = useState(product?.name ?? '')
   const [categoryId, setCategory] = useState(product?.categoryId ?? 0)
   const [brandId, setBrand] = useState(product?.brandId ?? 0)
@@ -293,7 +301,19 @@ function Editor({ product, catalog, setCatalog }: {
             {field(text.salePrice, variant.salePrice, value => changeVariant(index, { salePrice: value }), true, true)}
             {field(text.barcode, variant.barcode, value => changeVariant(index, { barcode: value }))}
             {field(text.lowStock, variant.lowStock, value => changeVariant(index, { lowStock: value }), true)}
-            {variant.id ? <p>{text.stock} {display(variant.stock ?? 0, 1000)}</p> : <>
+            {variant.id ? <div class="product-toolbar">
+              <p>{text.stock} {display(variant.stock ?? 0, 1000)}</p>
+              {canAdjust && variant.isActive && <Button onClick={() => setAdjustTarget({
+                variantId: variant.id!,
+                label: variant.name === 'Default' ? (product?.name ?? '') : `${product?.name ?? ''} / ${variant.name}`,
+                stock: variant.stock ?? 0,
+              })}>{stockText.adjustButton}</Button>}
+              <Button onClick={() => setHistoryTarget({
+                variantId: variant.id!,
+                label: variant.name === 'Default' ? (product?.name ?? '') : `${product?.name ?? ''} / ${variant.name}`,
+                stock: variant.stock ?? 0,
+              })}>{stockText.historyButton}</Button>
+            </div> : <>
               {field(text.openingStock, variant.openingStock, value => changeVariant(index, { openingStock: value }), true)}
               {showCost && field(text.openingValue, variant.openingValue, value => changeVariant(index, { openingValue: value }), true)}
             </>}
@@ -318,5 +338,8 @@ function Editor({ product, catalog, setCatalog }: {
         <Button onClick={() => void save(undefined, true)}>{text.archive}</Button>
       </div>
     </Sheet>}
+    {adjustTarget && <StockAdjustSheet target={adjustTarget} onClose={() => setAdjustTarget(undefined)}
+      onSaved={onRefresh} />}
+    {historyTarget && <StockHistorySheet target={historyTarget} onClose={() => setHistoryTarget(undefined)} />}
   </form>
 }

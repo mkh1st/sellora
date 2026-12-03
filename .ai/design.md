@@ -88,3 +88,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - Managers and shop admins open purchase history from More. The entry form accepts product search and barcode input, shows the purchase-to-sale unit conversion and last price, and updates discounts, paid amount and due as staff type.
 - Purchase details show the original entered and converted quantities. Eligible unpaid receipts can be voided with a reason. A pending save or void can be checked after reload using an actor-scoped reference and fingerprint.
+
+## Stock adjustments & history (P5-S02)
+- Product list and product detail variants expose `Adjust stock` (for `stock.adjust`) and `History` (for `catalog.view`) actions opening modal `Sheet` dialogs.
+- The adjustment sheet captures type (`damage`, `loss`, `manual_add`, `manual_remove`), base-unit decimal quantity, optional total cost value on `manual_add` for `cost.view` roles, and a required reason.
+- The history sheet lists paginated movements newest-first with signed tabular quantities, business date, actor name, note, and value delta (hidden when `cost.view` is absent).

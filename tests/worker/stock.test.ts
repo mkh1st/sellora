@@ -1,0 +1,185 @@
+import { env, exports } from 'cloudflare:workers'
+import { applyD1Migrations } from 'cloudflare:test'
+import { beforeAll, expect, test } from 'vitest'
+
+const origin = 'http://demo.localhost'
+let owner: string, manager: string, sales: string, other: string
+
+async function login(identity: string, host = origin) {
+  const response = await exports.default.fetch(host + '/api/auth/login', {
+    method: 'POST', headers: { Origin: host, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login: identity + '@example.test', password: 'inventory-local-only' }),
+  })
+  expect(response.status).toBe(200)
+  return response.headers.get('set-cookie')!.split(';')[0]
+}
+
+const request = (path: string, method = 'GET', body?: object, session = owner, host = origin, from = host) =>
+  exports.default.fetch(host + '/api/stock' + path, {
+    method, headers: { Cookie: session, Origin: from, ...(body && { 'Content-Type': 'application/json' }) },
+    body: body && JSON.stringify(body),
+  })
+
+const pool = (variantId = 1) =>
+  env.DB.prepare('SELECT stock,stock_value AS value FROM product_variants WHERE tenant_id=1 AND id=?').bind(variantId).first<{ stock: number; value: number | null }>()
+
+const movementSum = (variantId = 1) =>
+  env.DB.prepare('SELECT coalesce(sum(qty),0) AS total FROM stock_movements WHERE tenant_id=1 AND variant_id=?').bind(variantId).first<number>('total')
+
+beforeAll(async () => {
+  await applyD1Migrations(env.DB, env.TEST_SEED, 'test_seed_migrations')
+  await env.DB.batch([
+    env.DB.prepare("UPDATE tenants SET allow_negative_stock=0 WHERE id=1"),
+    env.DB.prepare("INSERT INTO tenants(id,shop_name,subdomain,subscription_end) VALUES(2,'Other','other','2099-01-01')"),
+    env.DB.prepare("INSERT INTO users(tenant_id,name,login,role,password_hash) SELECT 2,name,login,role,password_hash FROM users WHERE id=2"),
+    env.DB.prepare("INSERT INTO products(id,tenant_id,name) VALUES(200,2,'Other private product')"),
+    env.DB.prepare("INSERT INTO product_variants(id,tenant_id,product_id,sale_price) VALUES(200,2,200,99)"),
+    env.DB.prepare("INSERT INTO product_variants(id,tenant_id,product_id,name,stock,stock_value,is_active) VALUES(30,1,1,'Archived',1000,100,0)"),
+  ])
+  owner = await login('owner')
+  manager = await login('manager')
+  sales = await login('sales')
+  other = await login('owner', 'http://other.localhost')
+})
+
+test('records damage, loss and manual adjustments with weighted-average valuation, audit and stock invariant', async () => {
+  const first = await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 1, type: 'damage', quantity: 1000, reason: 'Broken seal',
+  }, manager)
+  expect(first.status, await first.clone().text()).toBe(201)
+  expect(await first.json()).toMatchObject({
+    variant: { id: 1, stock: 2000, stockValue: 67 },
+    movement: { type: 'damage', qty: -1000, valueDelta: -33, note: 'Broken seal' },
+  })
+
+  const second = await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 1, type: 'loss', quantity: 1000, reason: 'Missing in count',
+  })
+  expect(second.status).toBe(201)
+  expect(await second.json()).toMatchObject({
+    variant: { id: 1, stock: 1000, stockValue: 33 },
+    movement: { type: 'loss', qty: -1000, valueDelta: -34, note: 'Missing in count' },
+  })
+
+  const third = await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 1, type: 'manual_remove', quantity: 1000, reason: 'Sample given',
+  })
+  expect(third.status).toBe(201)
+  expect(await third.json()).toMatchObject({
+    variant: { id: 1, stock: 0, stockValue: 0 },
+    movement: { type: 'manual_remove', qty: -1000, valueDelta: -33, note: 'Sample given' },
+  })
+
+  const addKnownRef = crypto.randomUUID()
+  const addKnownBody = {
+    clientRef: addKnownRef, variantId: 1, type: 'manual_add', quantity: 2000, value: 200, reason: 'Found crate',
+  }
+  const fourth = await request('/adjust', 'POST', addKnownBody)
+  expect(fourth.status).toBe(201)
+  const fourthJson = await fourth.json()
+  expect(fourthJson).toMatchObject({
+    variant: { id: 1, stock: 2000, stockValue: 200 },
+    movement: { type: 'manual_add', qty: 2000, valueDelta: 200, note: 'Found crate' },
+  })
+
+  // Idempotent replay for same actor and payload; conflict for different actor or payload
+  const replay = await request('/adjust', 'POST', addKnownBody)
+  expect(replay.status).toBe(200)
+  expect(await replay.json()).toEqual(fourthJson)
+  expect((await request('/adjust', 'POST', addKnownBody, manager)).status).toBe(409)
+  expect((await request('/adjust', 'POST', { ...addKnownBody, quantity: 1000 })).status).toBe(409)
+
+  // Unknown value manual_add makes pool unknown until exhausted
+  const fifth = await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 1, type: 'manual_add', quantity: 1000, value: null, reason: 'Unpriced return',
+  })
+  expect(fifth.status).toBe(201)
+  expect(await fifth.json()).toMatchObject({
+    variant: { id: 1, stock: 3000, stockValue: null },
+    movement: { type: 'manual_add', qty: 1000, valueDelta: null, note: 'Unpriced return' },
+  })
+
+  expect(await pool(1)).toEqual({ stock: 3000, value: null })
+  expect(await movementSum(1)).toBe(3000)
+
+  const audits = await env.DB.prepare("SELECT action,entity,entity_id,data FROM audit_logs WHERE tenant_id=1 AND action='stock.adjust' ORDER BY id").all<{ action: string; entity: string; entity_id: number; data: string }>()
+  expect(audits.results.length).toBe(5)
+  expect(JSON.parse(audits.results[0].data)).toMatchObject({
+    type: 'damage', qty: -1000, valueDelta: -33, reason: 'Broken seal', beforeStock: 3000, afterStock: 2000,
+  })
+})
+
+test('blocks salesman adjustments, foreign origins, cross-tenant ids and negative stock when disabled', async () => {
+  const beforePool = await pool(1)
+  const beforeMoves = await env.DB.prepare('SELECT count(*) AS count FROM stock_movements WHERE tenant_id=1 AND variant_id=1').first<number>('count')
+  const beforeAudits = await env.DB.prepare("SELECT count(*) AS count FROM audit_logs WHERE tenant_id=1 AND action='stock.adjust'").first<number>('count')
+
+  expect((await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 1, type: 'loss', quantity: 1000, reason: 'Unauthorized',
+  }, sales)).status).toBe(403)
+
+  expect((await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 1, type: 'loss', quantity: 1000, reason: 'CSRF',
+  }, owner, origin, 'http://evil.localhost')).status).toBe(403)
+
+  expect((await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 200, type: 'loss', quantity: 1000, reason: 'Wrong shop',
+  }, owner)).status).toBe(404)
+
+  expect((await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 30, type: 'loss', quantity: 500, reason: 'Archived variant',
+  }, owner)).status).toBe(404)
+
+  expect((await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 1, type: 'loss', quantity: 1000, value: 50, reason: 'Value not allowed on loss',
+  }, owner)).status).toBe(400)
+
+  expect((await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 1, type: 'manual_remove', quantity: 9999, reason: 'Too much',
+  }, owner)).status).toBe(409)
+
+  expect(await pool(1)).toEqual(beforePool)
+  expect(await env.DB.prepare('SELECT count(*) AS count FROM stock_movements WHERE tenant_id=1 AND variant_id=1').first<number>('count')).toBe(beforeMoves)
+  expect(await env.DB.prepare("SELECT count(*) AS count FROM audit_logs WHERE tenant_id=1 AND action='stock.adjust'").first<number>('count')).toBe(beforeAudits)
+})
+
+test('serializes concurrent removals and respects allow_negative_stock override', async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO product_variants(id,tenant_id,product_id,name,stock,stock_value) VALUES(31,1,1,'Limited',1000,100)"),
+    env.DB.prepare("INSERT INTO stock_movements(tenant_id,variant_id,type,qty,value_delta,biz_date,created_by) VALUES(1,31,'opening',1000,100,'2026-12-01',2)"),
+  ])
+  const [a, b] = await Promise.all([
+    request('/adjust', 'POST', { clientRef: crypto.randomUUID(), variantId: 31, type: 'loss', quantity: 1000, reason: 'First' }, owner),
+    request('/adjust', 'POST', { clientRef: crypto.randomUUID(), variantId: 31, type: 'loss', quantity: 1000, reason: 'Second' }, manager),
+  ])
+  expect([a.status, b.status].sort()).toEqual([201, 409])
+  expect(await pool(31)).toEqual({ stock: 0, value: 0 })
+  expect(await movementSum(31)).toBe(0)
+
+  // Enable allow_negative_stock on tenant 1
+  await env.DB.prepare('UPDATE tenants SET allow_negative_stock=1 WHERE id=1').run()
+  const neg = await request('/adjust', 'POST', {
+    clientRef: crypto.randomUUID(), variantId: 31, type: 'damage', quantity: 500, reason: 'Negative allowed',
+  }, owner)
+  expect(neg.status).toBe(201)
+  expect(await neg.json()).toMatchObject({ variant: { id: 31, stock: -500, stockValue: null }, movement: { qty: -500, valueDelta: 0 } })
+  await env.DB.prepare('UPDATE tenants SET allow_negative_stock=0 WHERE id=1').run()
+})
+
+test('lists paginated stock history and hides cost fields from salesman', async () => {
+  const adminHistory = await request('/1/history')
+  expect(adminHistory.status).toBe(200)
+  const adminData = await adminHistory.json<{ variant: { stock: number; stockValue?: number | null }; movements: { id: number; valueDelta?: number | null }[]; next: number | null }>()
+  expect(adminData.variant.stock).toBe(3000)
+  expect('stockValue' in adminData.variant).toBe(true)
+  expect(adminData.movements.length).toBeGreaterThanOrEqual(5)
+  expect('valueDelta' in adminData.movements[0]).toBe(true)
+
+  const salesHistory = await request('/1/history', 'GET', undefined, sales)
+  expect(salesHistory.status).toBe(200)
+  const salesData = await salesHistory.json<{ variant: Record<string, unknown>; movements: Record<string, unknown>[] }>()
+  expect('stockValue' in salesData.variant).toBe(false)
+  expect('valueDelta' in salesData.movements[0]).toBe(false)
+
+  expect((await request('/1/history', 'GET', undefined, other, 'http://other.localhost')).status).toBe(404)
+})
