@@ -68,3 +68,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - Details and variants share one page with the workspace's existing fields and a sticky Save button. Quick-add sits beside the relevant catalog picker. Generated variants show their attribute combination and let staff enter the price, barcode and quantities for each row.
 - The form shows the purchase quote per sale unit and accepts a separate total for opening inventory. Edit mode shows existing stock and allows new opening entries only for new variants. Pending saves can be checked after a reload.
+
+## 2026-12-03 · P4-S02 party statement
+
+- Party details open a statement sheet with a running balance, oldest open debt settled first, and a separate reversal form with a reason. Statement pages refresh together when transactions change. Print and share use the same reconciled entries.
+- A pending payment or reversal can be checked or cancelled from the sheet. Cancellation checks the recorded result before closing its reference.

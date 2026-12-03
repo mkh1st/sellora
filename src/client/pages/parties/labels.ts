@@ -15,7 +15,7 @@ const en = {
   retryDetails: 'No contact was found for this attempt. Enter the same details to retry it.',
   mismatch: 'These details differ from the pending save. Enter the original details or check its result.',
   recoveryUnavailable: 'Save recovery is unavailable. Enable browser storage and use a browser that supports Web Locks.',
-  check: 'Check pending save', saved: 'Contact saved.', archiveDone: 'Contact archived.',
+  check: 'Check pending save', saved: 'Contact saved.', archiveDone: 'Contact archived.', statement: 'Statement',
 }
 
 const bn: typeof en = {
@@ -33,7 +33,7 @@ const bn: typeof en = {
   retryDetails: 'এই চেষ্টায় কোনো যোগাযোগ পাওয়া যায়নি। আবার চেষ্টা করতে একই বিবরণ দিন।',
   mismatch: 'এই বিবরণ আগের চেষ্টার সঙ্গে মেলে না। আগের বিবরণ দিন বা ফলাফল দেখুন।',
   recoveryUnavailable: 'সংরক্ষণ পুনরুদ্ধার করা যাচ্ছে না। ব্রাউজার স্টোরেজ চালু করুন এবং Web Locks সমর্থন করে এমন ব্রাউজার ব্যবহার করুন।',
-  check: 'ফলাফল দেখুন', saved: 'যোগাযোগ সংরক্ষণ হয়েছে।', archiveDone: 'যোগাযোগ আর্কাইভ হয়েছে।',
+  check: 'ফলাফল দেখুন', saved: 'যোগাযোগ সংরক্ষণ হয়েছে।', archiveDone: 'যোগাযোগ আর্কাইভ হয়েছে।', statement: 'হিসাব বিবরণী',
 }
 
 export const partyLabels = () => language.value === 'bn' ? bn : en

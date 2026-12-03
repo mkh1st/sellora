@@ -6,6 +6,7 @@ import { hasPermission } from '../../shared/roles'
 import type { App } from '../env'
 import { businessDay } from '../lib/dates'
 import { unauthorized } from '../middleware/guard'
+import { registerDues } from './dues'
 
 const operation = 'party.create'
 const invalid = { error: 'INVALID_INPUT', message: 'Invalid party details' }
@@ -192,3 +193,5 @@ parties.delete('/:id', async c => {
   ])
   return c.body(null, 204)
 })
+
+registerDues(parties, { findParty, accessGuard, allowed, dto, idOf })

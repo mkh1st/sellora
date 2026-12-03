@@ -9,7 +9,7 @@ import { subscription, user } from '../../lib/store'
 import { partyLabels } from './labels'
 import './parties.css'
 
-function openingPaisa(value: string) {
+export function paisaInput(value: string) {
   const decimal = value.trim().replace(/[০-৯]/g, digit => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
   if (!decimal) return 0
   if (!/^\d{1,11}(?:\.\d{1,2})?$/.test(decimal)) return NaN
@@ -45,12 +45,13 @@ export function PartyQuickAdd(props: { type: PartyType; onClose: () => void; onC
   return <PartyPanel key={props.type} type={props.type} close={props.onClose} saved={props.onCreated} />
 }
 
-export function PartyPanel({ type, party, close, saved, archived }: {
+export function PartyPanel({ type, party, close, saved, archived, statement }: {
   type: PartyType
   party?: Party
   close: () => void
   saved: (result: PartyResult) => void
   archived?: () => void
+  statement?: () => void
 }) {
   const text = partyLabels()
   const createLabel = type === 'customer' ? text.addCustomer : text.addSupplier
@@ -116,7 +117,7 @@ export function PartyPanel({ type, party, close, saved, archived }: {
       address: data.get('address')?.toString().trim() || null,
       customerCategory: type === 'customer' ? data.get('customerCategory')?.toString() : null,
     }
-    const openingDue = openingPaisa(data.get('openingDue')?.toString() ?? '')
+    const openingDue = paisaInput(data.get('openingDue')?.toString() ?? '')
     const draft = v.safeParse(newParty, {
       ...profile, type, openingDue, clientRef: observed.current?.ref ?? crypto.randomUUID(),
     })
@@ -225,6 +226,7 @@ export function PartyPanel({ type, party, close, saved, archived }: {
       {error && <p class="party-error" role="alert">{text[error]}</p>}
       <div class="sheet-actions">
         <Button disabled={busy} onClick={close}>{editable ? text.cancel : text.close}</Button>
+        {statement && <Button disabled={busy} onClick={statement}>{text.statement}</Button>}
         {party && editable && <Button disabled={busy} onClick={() => setConfirmArchive(true)}>{text.archive}</Button>}
         {editable && <Button class="primary" disabled={busy || (pending && !checked)} type="submit">{party ? text.save : createLabel}</Button>}
       </div>

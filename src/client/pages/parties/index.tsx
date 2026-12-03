@@ -7,6 +7,7 @@ import { copy } from '../../lib/i18n'
 import { subscription, user } from '../../lib/store'
 import { partyLabels } from './labels'
 import { PartyPanel, PartyQuickAdd } from './party-panel'
+import { StatementPanel } from './statement'
 
 type Page = { parties: Party[]; next: number | null }
 
@@ -23,6 +24,7 @@ export default function Parties({ path: _path }: { path?: string }) {
   const [loadingMore, setLoadingMore] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [panel, setPanel] = useState<Party | 'create' | null>(null)
+  const [statement, setStatement] = useState<Party>()
   const [feedback, setFeedback] = useState<'saved' | 'duplicate' | 'archiveDone'>()
   const endpoint = '/parties?' + new URLSearchParams({
     type, q: search, hasDue: String(hasDue), status: showArchived ? 'archived' : 'active',
@@ -114,6 +116,11 @@ export default function Parties({ path: _path }: { path?: string }) {
     {displayed?.next && <Button disabled={loadingMore} onClick={() => void loadMore()}>{text.more}</Button>}
     {panel === 'create' ? <PartyQuickAdd type={type} onClose={() => setPanel(null)} onCreated={saved} />
       : panel && <PartyPanel key={panel.id} type={panel.type} party={panel}
-        close={() => setPanel(null)} saved={saved} archived={() => complete('archiveDone')} />}
+        close={() => setPanel(null)} saved={saved} archived={() => complete('archiveDone')}
+        statement={() => { setStatement(panel); setPanel(null) }} />}
+    {statement && <StatementPanel key={statement.id} initial={statement} close={() => {
+      setStatement(undefined)
+      setRefresh(value => value + 1)
+    }} />}
   </section>
 }

@@ -1,0 +1,16 @@
+.statement-print h3 { font-size: 1.15rem; font-weight: 700; margin-block: .75rem .5rem; overflow-wrap: anywhere; }
+.due-list { list-style: none; padding: 0; margin: .75rem 0 0; }
+.due-list li { border-top: 1px solid var(--color-line); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; padding-block: .7rem; }
+.due-list small { display: block; color: var(--color-muted); overflow-wrap: anywhere; }
+.due-numbers { display: grid; justify-items: end; align-content: start; text-align: end; }
+.due-numbers .button { margin-top: .4rem; }
+.due-actions { flex-wrap: wrap; }
+@media print {
+  body:has(.statement-print) > * { visibility: hidden; }
+  .sheet:has(.statement-print) { position: absolute; inset: 0; max-width: none; max-height: none; border: 0; overflow: visible; color: black; background: white; }
+  .sheet:has(.statement-print)::backdrop { display: none; }
+  .statement-print { visibility: visible; }
+  .statement-print small { color: black; }
+  .statement-print li { break-inside: avoid; }
+  .due-hide-print { display: none; }
+}

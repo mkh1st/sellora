@@ -1054,9 +1054,9 @@
       "id": "P4-S02",
       "phase": "P4",
       "title": "Due collection, supplier payment, party statement",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P4-S01"
       ],
@@ -1096,8 +1096,13 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-03T04:09:55Z",
+      "notes": [
+        "2026-12-03T04:09:55Z — started",
+        "2026-12-03T04:09:55Z — Implemented customer collections, supplier payments, audited reversals, and reconciled paginated statements with print/share. Oldest open obligations first, opening entries first on ties, no advances. Existing debt stays payable after archive. Tests: Workerd 5/5 dues plus 3/3 parties, Chromium 6/6 at 375x812 and 1280x800, full Workerd 111/111 serial and Chromium 36/36. Allocation-disabled mutation caused three expected failures. Security gate 1-3 tenant and actor authorization, validated payloads and exact Origin; 4 integer paisa; 5 atomic reconcile, allocation and balance guard; 6 scoped replay and closure preventing late writes; 7-8 existing sessions and passwords; 9 projected results; 10 escaped print and UI. Real printers and live data were outside local tests.",
+        "2026-12-03T04:09:55Z — REVIEW FIXED: Independent review found archived obligations could become stranded, net-zero changes could mix statement pages, and uncertain terminal failures could lock a payment form. Enabled historical settlement, added statement event watermark, and verified guarded cancellation, actor isolation and its race with payment."
+      ],
+      "review_state": "fixed"
     },
     {
       "id": "P5-S01",
@@ -1776,6 +1781,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-03T04:09:35Z",
+  "last_saved": "2026-12-03T04:09:55Z",
   "last_full_progress_save": "2026-12-02T17:21:27Z"
 }
