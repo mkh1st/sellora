@@ -335,3 +335,52 @@ Completed P3-S01 catalog CRUD and P4-S01 customer and supplier management in par
 - `tests/worker/parties.test.ts`
 
 ---
+
+## 2026-12-03 04:10 UTC — Phase P3: Product list: search, filters, barcode scan, quick price edit
+
+**Status**: 🔄 in progress
+**Next action**: Do step P3-S03 — start with: GET /api/products?q=&category=&low=1&page=
+
+### Notes
+Completed three parallel steps: P3-S02 product editing, variants and opening stock (d192de1); P4-S02 due payments, reversals and statements (433f990); and P7-S01 expenses and corrections. Shared request cancellation prevents a late write after a confirmed closure. TypeScript and build passed, Workerd 111/111 serial, Chromium 36/36 across both viewports, plus 2/2 focused variant rename checks. Next P3-S03. P5-S01 also has its listed prerequisites complete.
+
+### Files changed
+- `.ai/design.md`
+- `.ai/ledger.json`
+- `.ai/plan.md`
+- `migrations/0003_product_purchase_price.sql`
+- `migrations/0004_operation_cancellations.sql`
+- `src/client/i18n/bn.ts`
+- `src/client/i18n/en.ts`
+- `src/client/pages/expenses/copy.ts`
+- `src/client/pages/expenses/expenses.css`
+- `src/client/pages/expenses/index.tsx`
+- `src/client/pages/expenses/pending.ts`
+- `src/client/pages/parties/index.tsx`
+- `src/client/pages/parties/labels.ts`
+- `src/client/pages/parties/party-panel.tsx`
+- `src/client/pages/parties/statement.css`
+- `src/client/pages/parties/statement.tsx`
+- `src/client/pages/products/form.tsx`
+- `src/client/pages/products/index.tsx`
+- `src/client/pages/products/labels.ts`
+- `src/client/pages/products/products.css`
+- `src/client/pages/workspace.tsx`
+- `src/shared/dues.ts`
+- `src/shared/expenses.ts`
+- `src/shared/products.ts`
+- `src/worker/index.ts`
+- `src/worker/lib/operation-cancellations.ts`
+- `src/worker/routes/dues.ts`
+- `src/worker/routes/expenses.ts`
+- `src/worker/routes/parties.ts`
+- `src/worker/routes/products.ts`
+- `tests/e2e/dues.spec.ts`
+- `tests/e2e/expenses.spec.ts`
+- `tests/e2e/products.spec.ts`
+- `tests/worker/dues.test.ts`
+- `tests/worker/expenses.test.ts`
+- `tests/worker/operation-cancellations.test.ts`
+- `tests/worker/products.test.ts`
+
+---

@@ -73,3 +73,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 
 - Party details open a statement sheet with a running balance, oldest open debt settled first, and a separate reversal form with a reason. Statement pages refresh together when transactions change. Print and share use the same reconciled entries.
 - A pending payment or reversal can be checked or cancelled from the sheet. Cancellation checks the recorded result before closing its reference.
+
+## 2026-12-03 · P7-S01 expenses
+
+- More opens a day or month view with a period total and recent category suggestions. Sales staff use the add form and can verify their own pending save. Managers and shop admins can also see history and make corrections.
+- A correction during the shop's business day shows the voided original and replacement together in history. The form requires a reason for corrections and voids.

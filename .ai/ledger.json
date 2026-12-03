@@ -1455,9 +1455,9 @@
       "id": "P7-S01",
       "phase": "P7",
       "title": "Expenses with categories",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P2-S02"
       ],
@@ -1494,8 +1494,13 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-03T04:10:16Z",
+      "notes": [
+        "2026-12-03T04:10:15Z — started",
+        "2026-12-03T04:10:16Z — Added expense quick entry and recent categories, day/month totals, salesman add-only access, audited same-day void-plus-replacement and historical voids. The server defaults dates to the tenant day. Tests: Workerd 4/4 expenses plus 1 shared cancellation, Chromium 6/6 at 375x812 and 1280x800, integrated Workerd 111/111 serial and Chromium 36/36, TypeScript and build. Security gate 1-3 scoped tenant and roles, strict schema and exact Origin; 4 integer paisa; 5 atomic correction, history, audit and tenant-day cutoff; 6 scoped replay and late-write cancellation; 7-8 existing sessions and hashes; 9 no history projection to salesman; 10 escaped UI and existing security headers. Local D1 only.",
+        "2026-12-03T04:10:16Z — REVIEW FIXED: Followed up on a shared recovery gap by allowing a confirmed cancellation of unresolved expense requests. Browser cases verify a lost response can be recovered and a discarded reference cannot write later. Reviewed permission and same-day audit behavior."
+      ],
+      "review_state": "fixed"
     },
     {
       "id": "P8-S01",
@@ -1781,6 +1786,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-03T04:09:55Z",
-  "last_full_progress_save": "2026-12-02T17:21:27Z"
+  "last_saved": "2026-12-03T04:10:16Z",
+  "last_full_progress_save": "2026-12-03T04:10:16Z"
 }

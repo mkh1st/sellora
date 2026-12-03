@@ -1,0 +1,41 @@
+.expense-header, .expense-filters, .expense-periods, .expense-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.expense-header { justify-content: space-between; margin-block-end: 1rem; }
+.expense-header h2 { margin: 0; }
+.expense-filters { align-items: end; margin-block-end: .75rem; }
+.expense-filters .field { flex: 1; min-width: 9rem; margin: 0; }
+.expense-periods [aria-pressed="true"] { color: var(--color-brand); border-color: currentColor; }
+.expense-total {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .5rem 1rem;
+  padding: .65rem .8rem;
+  margin: 0 0 .7rem;
+  border-block-end: 1px solid var(--color-line);
+}
+.expense-total dd { margin: 0; font-size: 1.2rem; }
+.expense-list { display: grid; gap: .45rem; list-style: none; padding: 0; margin: 0 0 .75rem; }
+.expense-row { flex-wrap: wrap; gap: .65rem; }
+.expense-details { display: grid; gap: .2rem; min-width: 0; flex: 1 1 15rem; overflow-wrap: anywhere; }
+.expense-details > :not(strong), .expense-voided, .expense-notice { color: var(--color-muted); }
+.expense-actions { justify-content: end; margin-inline-start: auto; }
+.expense-voided { border: 1px solid var(--color-line); border-radius: 1rem; padding: .2rem .5rem; }
+.expense-form fieldset { display: grid; gap: .65rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.expense-form .field { margin: 0; }
+.expense-form select {
+  min-height: 46px;
+  padding: .5rem;
+  background: var(--color-ground);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+.expense-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.expense-pending { padding: .65rem 0; }
+.expense-pending p { margin: 0 0 .4rem; }
+.expense-error { color: var(--color-danger); }

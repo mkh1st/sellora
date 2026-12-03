@@ -1,0 +1,197 @@
+import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { safeParse, type InferOutput } from 'valibot'
+import {
+  correctExpense, expenseAction, expenseClose, expenseDate, expenseReference, newExpense, voidExpense,
+  type Expense, type ExpenseAction, type ExpensesPage,
+} from '../../shared/expenses'
+import { hasPermission } from '../../shared/roles'
+import type { App } from '../env'
+import { bizDate, businessDay } from '../lib/dates'
+import { closeOperation, operationCancellation } from '../lib/operation-cancellations'
+import { can, unauthorized } from '../middleware/guard'
+
+const invalid = { error: 'INVALID_INPUT', message: 'Invalid expense details' }
+const denied = { error: 'FORBIDDEN', message: 'Permission denied' }
+const changed = { error: 'EXPENSE_CHANGED', message: 'Expense or shop access changed' }
+const closed = { error: 'EXPENSE_CLOSED', message: 'This expense reference was closed' }
+const conflict = { error: 'EXPENSE_CONFLICT', message: 'This reference belongs to another expense request' }
+const limit = bodyLimit({ maxSize: 8192, onError: c => c.json(invalid, 413) })
+const columns = `id, category, title, amount, payment_method AS paymentMethod, biz_date AS bizDate,
+  note, status, replaces_id AS replacesId, void_reason AS voidReason`
+const idOf = (value: string) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : 0
+const operation = (action: ExpenseAction) => 'expense.' + action
+const permission = (action: ExpenseAction) => action === 'create' ? 'expense.add' : 'expense.view'
+const guardError = (error: unknown) => error instanceof Error && error.message.includes('CHECK constraint failed: business_precondition')
+
+export const expenses = new Hono<App>()
+
+expenses.use('*', async (c, next) => {
+  if (c.req.method === 'POST' || c.req.method === 'PATCH') {
+    if (c.req.header('Origin') !== new URL(c.req.url).origin) return c.json(denied, 403)
+    if (c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return c.json(invalid, 400)
+  }
+  await next()
+})
+
+expenses.get('/', can('expense.view'), async c => {
+  const today = bizDate(c.var.tenant!)
+  const period = c.req.query('date') ?? today
+  const month = /^\d{4}-\d{2}$/.test(period)
+  const from = month ? period + '-01' : period
+  const to = month ? period + '-31' : period
+  const after = c.req.query('after')
+  const cursor = after === undefined ? null : idOf(after)
+  if (!safeParse(expenseDate, from).success || cursor === 0) return c.json(invalid, 400)
+
+  const { DB: db } = c.env
+  const { tenantId } = c.var
+  const [rows, totals, recent] = await db.batch([
+    db.prepare(`SELECT ${columns} FROM expenses WHERE tenant_id=? AND biz_date BETWEEN ? AND ?
+      AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 51`).bind(tenantId, from, to, cursor, cursor),
+    db.prepare(`SELECT cast(coalesce(sum(amount),0) AS TEXT) AS total FROM expenses
+      WHERE tenant_id=? AND biz_date BETWEEN ? AND ? AND status='done'`).bind(tenantId, from, to),
+    db.prepare(`SELECT category FROM expenses WHERE tenant_id=? AND status='done'
+      GROUP BY category ORDER BY max(id) DESC LIMIT 8`).bind(tenantId),
+  ])
+  const rowsPage = (rows.results as Expense[]).slice(0, 50)
+  const exactTotal = (totals.results[0] as { total: string }).total
+  const total = Number.isSafeInteger(Number(exactTotal)) ? Number(exactTotal) : exactTotal
+  return c.json<ExpensesPage>({
+    expenses: rowsPage, total, today, period,
+    categories: (recent.results as { category: string }[]).map(item => item.category),
+    next: rows.results.length > 50 ? rowsPage[49].id : null,
+  })
+})
+
+function replayOf(c: Context<App>, action: ExpenseAction, ref: string) {
+  return c.env.DB.prepare(`SELECT actor_id AS actorId, request_hash AS hash, result_id AS id
+    FROM operation_requests WHERE tenant_id=? AND operation=? AND client_ref=?`)
+    .bind(c.var.tenantId, operation(action), ref).first<{ actorId: number; hash: string; id: number }>()
+}
+
+expenses.get('/pending', async c => {
+  const action = safeParse(expenseAction, c.req.query('action'))
+  const ref = safeParse(expenseReference, c.req.query('clientRef'))
+  if (!action.success || !ref.success) return c.json(invalid, 400)
+  if (!c.var.user) return c.json(unauthorized, 401)
+  if (!hasPermission(c.var.user.role, permission(action.output))) return c.json(denied, 403)
+  const [prior, cancellation] = await Promise.all([
+    replayOf(c, action.output, ref.output),
+    operationCancellation(c, operation(action.output), ref.output),
+  ])
+  if (prior?.actorId === c.var.user.id) return c.json({ id: prior.id })
+  if (cancellation) return c.json({ id: null, closed: true })
+  return prior ? c.notFound() : c.json({ id: null })
+})
+
+function accessGuard(c: Context<App>, action: ExpenseAction, window = businessDay(c.var.tenant!)) {
+  const { tenantId, sessionId, user, tenant } = c.var
+  return c.env.DB.prepare(`INSERT INTO rejected_business_actions(reason)
+    SELECT 'expense access changed' WHERE NOT EXISTS (
+      SELECT 1 FROM tenants t JOIN sessions s ON s.tenant_id=t.id
+      JOIN users u ON u.tenant_id=t.id AND u.id=s.user_id
+      WHERE t.id=? AND t.status='active' AND t.timezone=? AND t.subscription_end >= date(?, '-7 days')
+        AND unixepoch() < ? AND s.id=? AND s.expires_at > unixepoch() AND u.id=? AND u.is_active=1
+        AND (u.role IN ('shop_admin','manager') OR (?=1 AND u.role='salesman'))
+    )`).bind(tenantId, tenant!.timezone, window.day, window.endsAt, sessionId, user!.id, Number(action === 'create'))
+}
+
+expenses.post('/close', limit, async c => {
+  if (!c.var.user) return c.json(unauthorized, 401)
+  const parsed = safeParse(expenseClose, await c.req.json().catch(() => null))
+  if (!parsed.success) return c.json(invalid, 400)
+  const { action, clientRef, targetId } = parsed.output
+  if (!hasPermission(c.var.user.role, permission(action))) return c.json(denied, 403)
+  try {
+    const outcome = await closeOperation(c, operation(action), clientRef, targetId ?? null, accessGuard(c, action))
+    return outcome.state === 'conflict' ? c.json(conflict, 409) : c.json(outcome)
+  } catch (error) {
+    if (guardError(error)) return c.json(changed, 409)
+    throw error
+  }
+})
+
+type Mutation =
+  | { action: 'create'; data: InferOutput<typeof newExpense> }
+  | { action: 'correct'; target: number; data: InferOutput<typeof correctExpense> }
+  | { action: 'void'; target: number; data: InferOutput<typeof voidExpense> }
+
+async function write(c: Context<App>, mutation: Mutation) {
+  const { action, data: { clientRef } } = mutation
+  const { DB: db } = c.env
+  const { tenantId, user, tenant } = c.var
+  const target = action === 'create' ? null : mutation.target
+  // Keep server defaults implicit in the hash so a retry still matches after midnight.
+  const { clientRef: _, ...details } = mutation.data
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([target, details])))
+  const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  const replay = async () => {
+    const prior = await replayOf(c, action, clientRef)
+    if (prior?.actorId === user!.id) return prior.hash === hash ? c.json({ id: prior.id }) : c.json(conflict, 409)
+    const cancellation = await operationCancellation(c, operation(action), clientRef)
+    if (cancellation) return c.json(cancellation.targetId === target ? closed : conflict, 409)
+    if (prior) return c.json(conflict, 409)
+  }
+
+  const prior = await replay()
+  if (prior) return prior
+  if (target !== null && !(await db.prepare('SELECT id FROM expenses WHERE tenant_id=? AND id=?').bind(tenantId, target).first())) {
+    return c.notFound()
+  }
+  const period = businessDay(tenant!)
+  const { day } = period
+  const statements = [accessGuard(c, action, period)]
+
+  if (action !== 'create') {
+    statements.push(db.prepare(`INSERT INTO rejected_business_actions(reason)
+      SELECT 'expense changed' WHERE NOT EXISTS (SELECT 1 FROM expenses
+        WHERE tenant_id=? AND id=? AND status='done' AND (?=0 OR biz_date=?))`)
+      .bind(tenantId, target, Number(action === 'correct'), day))
+    statements.push(db.prepare(`UPDATE expenses SET status='void', voided_by=?, voided_at=unixepoch(), void_reason=?
+      WHERE tenant_id=? AND id=?`).bind(user!.id, mutation.data.reason, tenantId, target))
+  }
+  if (action !== 'void') {
+    const { category, title, amount, paymentMethod, note } = mutation.data
+    const date = action === 'create' ? mutation.data.bizDate ?? day : day
+    statements.push(db.prepare(`INSERT INTO expenses(tenant_id,category,title,amount,payment_method,biz_date,note,created_by,replaces_id)
+      VALUES(?,?,?,?,?,?,?,?,?)`).bind(tenantId, category, title, amount, paymentMethod, date, note || null, user!.id, target))
+  }
+  const replayIndex = statements.length
+  statements.push(db.prepare(`INSERT INTO operation_requests(tenant_id,operation,client_ref,actor_id,request_hash,result_id,target_id)
+    VALUES(?,?,?,?,?,coalesce(?,last_insert_rowid()),?) RETURNING result_id AS id`)
+    .bind(tenantId, operation(action), clientRef, user!.id, hash, action === 'void' ? target : null, target))
+  if (action !== 'create') {
+    statements.push(db.prepare(`INSERT INTO audit_logs(tenant_id,user_id,action,entity,entity_id,data)
+      SELECT tenant_id,actor_id,operation,'expense',target_id,json_object('bizDate',?,'replacementId',
+        CASE WHEN operation='expense.correct' THEN result_id END)
+      FROM operation_requests WHERE tenant_id=? AND operation=? AND client_ref=?`)
+      .bind(day, tenantId, operation(action), clientRef))
+  }
+  try {
+    const result = await db.batch<{ id: number }>(statements)
+    return c.json(result[replayIndex].results[0], action === 'void' ? 200 : 201)
+  } catch (error) {
+    const committed = await replay()
+    if (committed) return committed
+    if (guardError(error)) return c.json(changed, 409)
+    throw error
+  }
+}
+
+expenses.post('/', can('expense.add'), limit, async c => {
+  const input = safeParse(newExpense, await c.req.json().catch(() => null))
+  return input.success ? write(c, { action: 'create', data: input.output }) : c.json(invalid, 400)
+})
+
+expenses.patch('/:id', can('expense.view'), limit, async c => {
+  const target = idOf(c.req.param('id'))
+  const input = safeParse(correctExpense, await c.req.json().catch(() => null))
+  return target && input.success ? write(c, { action: 'correct', target, data: input.output }) : c.json(invalid, 400)
+})
+
+expenses.post('/:id/void', can('expense.view'), limit, async c => {
+  const target = idOf(c.req.param('id'))
+  const input = safeParse(voidExpense, await c.req.json().catch(() => null))
+  return target && input.success ? write(c, { action: 'void', target, data: input.output }) : c.json(invalid, 400)
+})

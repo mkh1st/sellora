@@ -1,0 +1,118 @@
+import { applyD1Migrations } from 'cloudflare:test'
+import { env, exports } from 'cloudflare:workers'
+import { beforeAll, expect, test } from 'vitest'
+import { bizDate } from '../../src/worker/lib/dates'
+
+const origin = 'http://demo.localhost'
+const day = bizDate({ timezone: 'Asia/Dhaka' })
+
+function request(path: string, cookie?: string, method = 'GET', body?: object, from = origin) {
+  return exports.default.fetch(origin + '/api' + path, {
+    method,
+    headers: { Origin: from, ...(cookie && { Cookie: cookie }), ...(body && { 'Content-Type': 'application/json' }) },
+    body: body && JSON.stringify(body),
+  })
+}
+
+async function login(account: string) {
+  const response = await request('/auth/login', undefined, 'POST', {
+    login: account + '@example.test', password: 'inventory-local-only',
+  })
+  expect(response.status).toBe(200)
+  return response.headers.get('Set-Cookie')!.split(';')[0]
+}
+
+function expense(title = 'Delivery fees') {
+  return { title, category: 'Transport', amount: 25005, paymentMethod: 'digital', clientRef: crypto.randomUUID() }
+}
+
+beforeAll(async () => {
+  await applyD1Migrations(env.DB, env.TEST_SEED, 'test_seed_migrations')
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO tenants(id,shop_name,subdomain,subscription_end) VALUES (2,'Other','other','2099-01-01')"),
+    env.DB.prepare("INSERT INTO users(id,tenant_id,role,name,login,password_hash) SELECT 900,2,role,name,login,password_hash FROM users WHERE id=2"),
+    env.DB.prepare("INSERT INTO expenses(id,tenant_id,title,amount,biz_date,created_by) VALUES (900,2,'Private cost',99999,'2026-03-15',900)"),
+  ])
+})
+
+test('add-only salesman creates and resolves their own expense without listing records', async () => {
+  const sales = await login('sales')
+  const owner = await login('owner')
+  const input = expense()
+  const both = await Promise.all([request('/expenses', sales, 'POST', input), request('/expenses', sales, 'POST', input)])
+  expect(both.map(response => response.status).sort()).toEqual([200, 201])
+  const saved = await both[0].json<{ id: number }>()
+  expect(await both[1].json()).toEqual(saved)
+  expect(Object.keys(saved)).toEqual(['id'])
+  expect((await request('/expenses', sales)).status).toBe(403)
+  expect((await request('/expenses/pending?action=create&clientRef=' + input.clientRef, owner)).status).toBe(404)
+  expect(await (await request('/expenses/pending?action=create&clientRef=' + input.clientRef, sales)).json()).toEqual(saved)
+  expect((await request('/expenses', owner, 'POST', input)).status).toBe(409)
+  expect((await request('/expenses', sales, 'POST', { ...input, amount: 1 })).status).toBe(409)
+  expect((await request('/expenses/' + saved.id + '/void', sales, 'POST', { reason: 'Duplicate', clientRef: crypto.randomUUID() })).status).toBe(403)
+  expect(await env.DB.prepare('SELECT biz_date FROM expenses WHERE tenant_id=1 AND id=?').bind(saved.id).first('biz_date')).toBe(day)
+})
+
+test('daily totals and monthly history reflect corrections and voids, with tenant isolation', async () => {
+  const owner = await login('owner')
+  const input = expense('Local expense')
+  const original = await (await request('/expenses', owner, 'POST', input)).json<{ id: number }>()
+  const correction = { ...expense('Updated expense'), amount: 1210, reason: 'Wrong value' }
+  const responses = await Promise.all([1, 2].map(() => request('/expenses/' + original.id, owner, 'PATCH', correction)))
+  expect(responses.map(response => response.status).sort()).toEqual([200, 201])
+  const replacement = await responses[0].json<{ id: number }>()
+  expect(await env.DB.prepare('SELECT status, replaces_id AS replaces FROM expenses WHERE tenant_id=1 AND id=?').bind(replacement.id).first())
+    .toEqual({ status: 'done', replaces: original.id })
+  const list = await (await request('/expenses?date=' + day, owner)).json<{ total: number; expenses: { id: number; amount: number; status: string }[] }>()
+  expect(list.expenses).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: original.id, status: 'void' }),
+    expect.objectContaining({ id: replacement.id, status: 'done' }),
+  ]))
+  expect(list.total).toBe(list.expenses.filter(row => row.status === 'done').reduce((sum, row) => sum + row.amount, 0))
+  expect((await request('/expenses?date=2026-03', owner)).status).toBe(200)
+  expect(await (await request('/expenses?date=2026-03-15', owner)).json()).toMatchObject({ total: 0, expenses: [] })
+  expect((await request('/expenses/900', owner, 'PATCH', { ...correction, clientRef: crypto.randomUUID() })).status).toBe(404)
+  const historical = await (await request('/expenses', owner, 'POST', { ...expense('Historical'), bizDate: '2026-03-15' })).json<{ id: number }>()
+  expect((await request('/expenses/' + historical.id, owner, 'PATCH', { ...correction, clientRef: crypto.randomUUID() })).status).toBe(409)
+  const voidBody = { reason: 'Duplicate charge', clientRef: crypto.randomUUID() }
+  expect((await request('/expenses/' + historical.id + '/void', owner, 'POST', voidBody)).status).toBe(200)
+  expect((await request('/expenses/' + historical.id + '/void', owner, 'POST', voidBody)).status).toBe(200)
+  expect(await (await request('/expenses?date=2026-03-15', owner)).json()).toMatchObject({ total: 0, expenses: [{ status: 'void' }] })
+})
+
+test('invalid requests and an interrupted correction leave expense, audit and replay unchanged', async () => {
+  const owner = await login('owner')
+  expect((await request('/expenses', owner, 'POST', { ...expense(), amount: 0.5 })).status).toBe(400)
+  expect((await request('/expenses', owner, 'POST', { ...expense(), bizDate: '2026-02-30' })).status).toBe(400)
+  expect((await request('/expenses', owner, 'POST', expense(), 'http://other.localhost')).status).toBe(403)
+  const { id } = await (await request('/expenses', owner, 'POST', expense())).json<{ id: number }>()
+  const body = { ...expense('Rollback test'), reason: 'Wrong amount' }
+  await env.DB.prepare("CREATE TRIGGER reject_expense_audit BEFORE INSERT ON audit_logs WHEN NEW.action='expense.correct' BEGIN SELECT RAISE(ABORT,'audit fixture'); END").run()
+  try {
+    expect((await request('/expenses/' + id, owner, 'PATCH', body)).status).toBe(500)
+    expect(await env.DB.prepare('SELECT status FROM expenses WHERE tenant_id=1 AND id=?').bind(id).first('status')).toBe('done')
+    expect(await env.DB.prepare('SELECT id FROM expenses WHERE tenant_id=1 AND replaces_id=?').bind(id).first()).toBeNull()
+    expect(await env.DB.prepare('SELECT result_id FROM operation_requests WHERE tenant_id=1 AND client_ref=?').bind(body.clientRef).first()).toBeNull()
+  } finally {
+    await env.DB.prepare('DROP TRIGGER reject_expense_audit').run()
+  }
+  expect((await request('/expenses/' + id, owner, 'PATCH', body)).status).toBe(201)
+})
+
+test('closing a pending expense checks the winning result and prevents late writes', async () => {
+  const owner = await login('owner')
+  const sales = await login('sales')
+  const pending = expense('Closed transport cost')
+  const close = { action: 'create', clientRef: pending.clientRef }
+  const response = await request('/expenses/close', owner, 'POST', close)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ state: 'closed' })
+  expect(await (await request('/expenses/pending?action=create&clientRef=' + pending.clientRef, owner)).json())
+    .toEqual({ id: null, closed: true })
+  expect((await request('/expenses', owner, 'POST', pending)).status).toBe(409)
+  expect(await env.DB.prepare('SELECT id FROM expenses WHERE tenant_id=1 AND title=?').bind(pending.title).first()).toBeNull()
+  expect((await request('/expenses', sales, 'POST', pending)).status).toBe(201)
+  expect((await request('/expenses/close', owner, 'POST', close)).status).toBe(409)
+  expect(await (await request('/expenses/close', sales, 'POST', close)).json())
+    .toEqual({ state: 'committed', id: expect.any(Number) })
+})
