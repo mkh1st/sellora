@@ -4,6 +4,7 @@ import type { CatalogItem } from '../../../shared/catalog'
 import type { Party } from '../../../shared/parties'
 import type { Product, ProductList, ProductVariant } from '../../../shared/products'
 import { grossPurchaseLine } from '../../../shared/purchases'
+import type { LowStockItem } from '../../../shared/stock'
 import { Button, Field, Money } from '../../components/ui'
 import { Scanner } from '../../components/Scanner'
 import { api } from '../../lib/api'
@@ -76,9 +77,21 @@ export function PurchaseTotals({ subtotal, discount, total, paid, due }: {
   </dl>
 }
 
-export function Entry({ disabled, save }: { disabled: boolean; save: (draft: PurchaseDraft) => void }) {
+export function Entry({ disabled, save, initialItems }: {
+  disabled: boolean; save: (draft: PurchaseDraft) => void; initialItems?: LowStockItem[]
+}) {
   const text = purchaseCopy()
-  const [lines, setLines] = useState<LineDraft[]>([])
+  const [lines, setLines] = useState<LineDraft[]>(() => (initialItems ?? []).slice(0, lineLimit).map(item => ({
+    variantId: item.variantId,
+    productRevision: item.productRevision,
+    name: item.variantName === 'Default' ? item.productName : `${item.productName} · ${item.variantName}`,
+    unitName: item.purchaseUnitName,
+    baseUnitName: item.unitName,
+    unitRate: item.unitRate,
+    quote: item.purchasePrice ?? null,
+    quantity: '1',
+    price: item.purchasePrice && item.purchasePrice > 0 ? String(item.purchasePrice / 100) : '',
+  })))
   const [supplier, setSupplier] = useState<Party>()
   const [supplierQuery, setSupplierQuery] = useState('')
   const [supplierOpen, setSupplierOpen] = useState(false)

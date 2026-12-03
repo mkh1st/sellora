@@ -80,3 +80,42 @@ test('salesman can view stock history without cost values and cannot adjust stoc
   await expect(historyDialog).toBeVisible()
   await expect(historyDialog.locator('.money')).toHaveCount(0)
 })
+
+test('shows low-stock dashboard badge and prefills a purchase from selected low-stock items', async ({ page }, testInfo) => {
+  await signIn(page, 'owner@example.test')
+  const suffix = crypto.randomUUID().slice(0, 8)
+  const lowProduct = { name: 'LowPipe ' + suffix, barcode: 'LOW-' + suffix }
+  await page.evaluate(async ({ name, barcode }) => {
+    const response = await fetch('/api/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        clientRef: crypto.randomUUID(),
+        saleUnitId: 2,
+        unitRate: 1000,
+        purchasePrice: 850,
+        variants: [{ salePrice: 1200, lowStock: 5000, barcode, openingStock: 1000, openingValue: 850 }],
+      }),
+    })
+    if (!response.ok) throw new Error('Could not create low-stock fixture: ' + await response.text())
+  }, lowProduct)
+
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  const badge = page.getByTestId('low-stock-badge')
+  await expect(badge).toBeVisible()
+  await expect(badge).toContainText('low-stock item')
+  await badge.click()
+
+  await expect(page.getByRole('heading', { name: 'Low stock', exact: true })).toBeVisible()
+  const checkbox = page.getByRole('checkbox', { name: lowProduct.name, exact: true })
+  await expect(checkbox).toBeVisible()
+  await checkbox.check()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('low-stock-list.png'), fullPage: true })
+
+  await page.getByRole('button', { name: 'Create purchase (1)', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'New purchase', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: lowProduct.name, exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

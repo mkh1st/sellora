@@ -1,8 +1,10 @@
 import { lazy, Router, useLocation } from 'preact-iso'
+import { useEffect, useState } from 'preact/hooks'
 import { ChartNoAxesColumn, House, Menu, Package, ShoppingCart, Store } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { hasPermission } from '../../shared/roles'
 import { Button, Empty, ListRow } from '../components/ui'
+import { api } from '../lib/api'
 import { copy } from '../lib/i18n'
 import { subscription } from '../lib/store'
 import type { SessionUser } from '../lib/store'
@@ -17,6 +19,7 @@ const Parties = lazy(() => import('./parties'))
 const Products = lazy(() => import('./products'))
 const Expenses = lazy(() => import('./expenses'))
 const Purchases = lazy(() => import('./purchases'))
+const LowStock = lazy(() => import('./stock/low'))
 
 export default function Workspace({ user, signOut, busy, error }: {
   user: SessionUser; signOut: () => void; busy: boolean; error: boolean
@@ -56,20 +59,21 @@ export default function Workspace({ user, signOut, busy, error }: {
     <main class="workspace-content">
       {warning && <p class="subscription" role="status">{warning}</p>}
       {status !== 'suspended' && <Router>
-        {permits('tenant.manage') ? <AdminDashboard path="/" /> : <RoutePanel path="/" title={text.home}>{text.ready}</RoutePanel>}
+        {permits('tenant.manage') ? <AdminDashboard path="/" /> : <ShopDashboard path="/" showLowStock={canViewCatalog} />}
         {items.map(item => item.url === '/shops' ? <Shops key={item.url} path={item.url} /> :
           item.url === '/products' ? <Products key={item.url} path={item.url} /> :
           item.url === '/dashboard' && permits('tenant.manage') ? <AdminDashboard key={item.url} path={item.url} /> :
+          item.url === '/dashboard' ? <ShopDashboard key={item.url} path={item.url} showLowStock={canViewCatalog} /> :
           item.url === '/more' ? <MorePanel key={item.url} path={item.url} name={user.name} showSettings={permits('shop.manage')}
             showStaff={canManageUsers} showPassword={shopUser} showCatalog={canViewCatalog} showParties={canViewParties}
             showExpenses={canUseExpenses} showPurchases={canManagePurchases} /> :
           <RoutePanel key={item.url} path={item.url} title={item.label}>
-          {item.url === '/dashboard' ? text.ready : text.pending}
+          {text.pending}
         </RoutePanel>)}
         {permits('shop.manage') ? [<Settings key="/settings" path="/settings" />] : []}
         {canManageUsers ? [<Users key="/users" path="/users" />] : []}
         {shopUser ? [<Password key="/password" path="/password" />] : []}
-        {canViewCatalog ? [<Catalog key="/catalog" path="/catalog" />] : []}
+        {canViewCatalog ? [<Catalog key="/catalog" path="/catalog" />, <LowStock key="/stock/low" path="/stock/low" />] : []}
         {canViewParties ? [<Parties key="/parties" path="/parties" />] : []}
         {canViewCatalog ? [<Products key="/products/:id" path="/products/:id" />] : []}
         {canUseExpenses ? [<Expenses key="/expenses" path="/expenses" />] : []}
@@ -82,6 +86,28 @@ export default function Workspace({ user, signOut, busy, error }: {
       </div>
     </main>
   </div>
+}
+
+function ShopDashboard({ showLowStock }: { showLowStock: boolean; path?: string }) {
+  const text = copy.value
+  const [lowCount, setLowCount] = useState<number>()
+
+  useEffect(() => {
+    if (!showLowStock) return
+    const controller = new AbortController()
+    void api<{ count: number }>('/stock/low', { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setLowCount(result.count) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [showLowStock])
+
+  return <section class="route-panel">
+    <h2>{text.home}</h2>
+    {showLowStock && lowCount !== undefined && <ul class="account-list">
+      <li><a class="button" href="/stock/low" data-testid="low-stock-badge">{text.lowStockCount(lowCount)}</a></li>
+    </ul>}
+    <Empty>{text.ready}</Empty>
+  </section>
 }
 
 function RoutePanel({ title, children }: {
@@ -105,6 +131,7 @@ function MorePanel({ name, showSettings, showStaff, showPassword, showCatalog, s
       {showSettings && <li><a class="button" href="/settings">{text.shopSettings}</a></li>}
       {showStaff && <li><a class="button" href="/users">{text.staff}</a></li>}
       {showCatalog && <li><a class="button" href="/catalog">{text.catalog}</a></li>}
+      {showCatalog && <li><a class="button" href="/stock/low">{text.lowStock}</a></li>}
       {showParties && <li><a class="button" href="/parties">{text.parties}</a></li>}
       {showExpenses && <li><a class="button" href="/expenses">{text.expenses}</a></li>}
       {showPurchases && <li><a class="button" href="/purchases">{text.purchases}</a></li>}

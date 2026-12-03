@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { safeParse } from 'valibot'
 import { recoverPurchase, type Purchase, type PurchaseSummary } from '../../../shared/purchases'
+import type { LowStockItem } from '../../../shared/stock'
 import { Button, Empty, Field, Money, Sheet } from '../../components/ui'
 import { api, ApiError } from '../../lib/api'
 import { copy } from '../../lib/i18n'
-import { subscription, user, type SessionUser } from '../../lib/store'
+import { pendingReorder, subscription, user, type SessionUser } from '../../lib/store'
 import { purchaseCopy } from './copy'
 import { Entry, PurchaseTotals, type PurchaseDraft } from './entry'
 import './purchases.css'
@@ -34,7 +35,15 @@ function PurchasePage({ actor }: { actor: SessionUser }) {
   const writable = subscription.value !== 'read-only' && subscription.value !== 'suspended'
   const [history, setHistory] = useState<History>()
   const [purchase, setPurchase] = useState<Purchase>()
-  const [entry, setEntry] = useState(false)
+  const [reorderItems, setReorderItems] = useState<LowStockItem[] | undefined>(() => {
+    const items = pendingReorder.value
+    if (items?.length && writable) {
+      pendingReorder.value = null
+      return items
+    }
+    return undefined
+  })
+  const [entry, setEntry] = useState(() => Boolean(reorderItems?.length))
   const [voiding, setVoiding] = useState(false)
   const [reason, setReason] = useState('')
   const [refresh, setRefresh] = useState(0)
@@ -159,15 +168,15 @@ function PurchasePage({ actor }: { actor: SessionUser }) {
   return <section class="route-panel purchase-page">
     <div class="purchase-toolbar">
       <h2>{entry ? text.new : purchase ? text.details : text.title}</h2>
-      {entry || purchase ? <Button disabled={busy} onClick={() => { setEntry(false); setPurchase(undefined); setNotice(undefined) }}>{text.back}</Button> :
-        writable && <Button class="primary" disabled={busy || Boolean(pending && !checked)} onClick={() => setEntry(true)}>{text.new}</Button>}
+      {entry || purchase ? <Button disabled={busy} onClick={() => { setEntry(false); setReorderItems(undefined); setPurchase(undefined); setNotice(undefined) }}>{text.back}</Button> :
+        writable && <Button class="primary" disabled={busy || Boolean(pending && !checked)} onClick={() => { setReorderItems(undefined); setEntry(true) }}>{text.new}</Button>}
     </div>
     {notice && <p role="alert" class="purchase-notice">{String(text[notice])}</p>}
     {pending && <div class="purchase-toolbar">
       <Button disabled={busy} onClick={() => void recover(false)}>{text.check}</Button>
       {checked && writable && <Button disabled={busy} onClick={() => void recover(true)}>{text.discard}</Button>}
     </div>}
-    {entry ? <Entry disabled={formDisabled} save={details => void write(details)} /> : purchase ? <>
+    {entry ? <Entry disabled={formDisabled} initialItems={reorderItems} save={details => void write(details)} /> : purchase ? <>
       <section class="purchase-panel">
         <h3>{text.invoice} #{purchase.invoiceNo}</h3>
         <p>{purchase.bizDate} · {purchase.supplierName ?? text.noSupplier} · <span>{purchase.status === 'void' ? text.voided : text.done}</span></p>

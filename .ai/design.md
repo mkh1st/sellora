@@ -93,3 +93,7 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 - Product list and product detail variants expose `Adjust stock` (for `stock.adjust`) and `History` (for `catalog.view`) actions opening modal `Sheet` dialogs.
 - The adjustment sheet captures type (`damage`, `loss`, `manual_add`, `manual_remove`), base-unit decimal quantity, optional total cost value on `manual_add` for `cost.view` roles, and a required reason.
 - The history sheet lists paginated movements newest-first with signed tabular quantities, business date, actor name, note, and value delta (hidden when `cost.view` is absent).
+
+## Low-stock list & reorder helper (P5-S03)
+- Shop Home (`/dashboard`) displays a low-stock count link (`data-testid="low-stock-badge"`) when `catalog.view` is permitted, routing to `/stock/low` (also linked from More).
+- `/stock/low` lists active variants at or below `low_stock` ordered by deficit with checkboxes and a `Create purchase` action that transfers selected items in memory (`pendingReorder` signal) to prefill `/purchases` entry lines.

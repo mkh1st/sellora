@@ -424,3 +424,41 @@ P3-S03 completed in 7946d9b. Workerd product search over 2,000 products peaked a
 - `tests/worker/purchases.test.ts`
 
 ---
+
+## 2026-12-03 19:19 UTC — Phase P5: Low-stock list and reorder helper
+
+**Status**: 🔄 in progress
+**Next action**: Do step P5-S03 — start with: GET /api/stock/low
+
+### Notes
+P5-S02 completed in 882164d (POST /api/stock/adjust with weighted-average removal valuation, allow_negative_stock guard, replay, audit_logs; GET /api/stock/:variantId/history; StockAdjustSheet and StockHistorySheet on product list and detail pages). P5-S03 implemented and verified: GET /api/stock/low ordered by deficit (hiding purchasePrice from salesman), LowStock page (/stock/low) with multi-select Create purchase prefill into /purchases, and Home dashboard low-stock badge count. Full Workerd suite 24 files (124/124) passed, Chromium E2E stock + purchases (10/10 at 375x812 and 1280x800) passed, tsc and vite build (17.07 kB JS / 4.12 kB CSS gz) passed. Note: P5-S03 ledger start/complete was blocked by the 3-pending-review cap (P0-S04, P5-S01, P5-S02); run --reviews before marking P5-S03 done in ledger.json.
+
+### Files changed
+- `src/client/pages/products/form.tsx` — modified
+- `src/client/pages/products/list.tsx` — modified
+- `src/client/pages/stock/adjust-sheet.tsx` — created
+- `src/client/pages/stock/copy.ts` — created
+- `src/client/pages/stock/stock.css` — created
+- `src/shared/stock.ts` — created
+- `src/worker/index.ts` — modified
+- `src/worker/lib/stock.ts` — created
+- `src/worker/routes/stock.ts` — created
+- `tests/e2e/stock.spec.ts` — created
+- `tests/worker/stock.test.ts` — created
+- `src/client/i18n/bn.ts` — modified
+- `src/client/i18n/en.ts` — modified
+- `src/client/pages/purchases/copy.ts` — created
+- `src/client/pages/purchases/entry.tsx` — created
+- `src/client/pages/purchases/index.tsx` — created
+- `src/client/pages/purchases/purchases.css` — created
+- `src/client/pages/workspace.tsx` — modified
+- `src/shared/purchases.ts` — created
+- `src/worker/routes/purchases.ts` — created
+- `tests/e2e/purchases.spec.ts` — created
+- `tests/worker/purchases.test.ts` — created
+- `ai/design.md` — modified (unstaged)
+- `src/client/lib/store.ts` — modified (unstaged)
+- `wrangler.jsonc` — modified (unstaged)
+- `src/client/pages/stock/low.tsx` — untracked
+
+---

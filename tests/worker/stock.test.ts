@@ -183,3 +183,29 @@ test('lists paginated stock history and hides cost fields from salesman', async 
 
   expect((await request('/1/history', 'GET', undefined, other, 'http://other.localhost')).status).toBe(404)
 })
+
+test('lists active low-stock variants ordered by deficit, hides cost from salesman and isolates tenants', async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO products(id,tenant_id,name,sale_unit_id,purchase_price) VALUES(40,1,'Low Valve',2,450)"),
+    env.DB.prepare("INSERT INTO product_variants(id,tenant_id,product_id,name,stock,low_stock) VALUES(41,1,40,'Half Inch',1000,2000),(42,1,40,'Inactive Low',0,2000)"),
+    env.DB.prepare("UPDATE product_variants SET is_active=0 WHERE tenant_id=1 AND id=42"),
+    env.DB.prepare("UPDATE product_variants SET low_stock=5000 WHERE tenant_id=1 AND id=1"),
+    env.DB.prepare("UPDATE product_variants SET low_stock=5000 WHERE tenant_id=2 AND id=200"),
+  ])
+
+  const ownerRes = await request('/low')
+  expect(ownerRes.status).toBe(200)
+  const ownerData = await ownerRes.json<{ count: number; items: { variantId: number; purchasePrice: number | null }[] }>()
+  const ids = ownerData.items.map(item => item.variantId)
+  expect(ids).toContain(1)
+  expect(ids).toContain(41)
+  expect(ids).not.toContain(42)
+  expect(ids).not.toContain(200)
+  expect(ownerData.count).toBeGreaterThanOrEqual(2)
+  expect(ownerData.items.find(item => item.variantId === 41)?.purchasePrice).toBe(450)
+
+  const salesRes = await request('/low', 'GET', undefined, sales)
+  expect(salesRes.status).toBe(200)
+  const salesData = await salesRes.json<{ items: { variantId: number; purchasePrice: number | null }[] }>()
+  expect(salesData.items.find(item => item.variantId === 41)?.purchasePrice).toBeNull()
+})

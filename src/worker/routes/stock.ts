@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { safeParse } from 'valibot'
 import { hasPermission } from '../../shared/roles'
-import { adjustStock, type StockHistoryVariant, type StockMovement } from '../../shared/stock'
+import { adjustStock, type LowStockItem, type StockHistoryVariant, type StockMovement } from '../../shared/stock'
 import type { App } from '../env'
 import { businessDay } from '../lib/dates'
 import { adjustStockValue } from '../lib/stock'
@@ -147,6 +147,31 @@ stock.post('/adjust', can('stock.adjust'), limit, async c => {
     if (committed) return replayResponse(c, committed, variantId, hash)
     throw error
   }
+})
+
+stock.get('/low', can('catalog.view'), async c => {
+  const tenantId = c.var.tenantId
+  const canCost = hasPermission(c.var.user!.role, 'cost.view')
+  const [countRow, listResult] = await c.env.DB.batch<{ count: number } | LowStockItem>([
+    c.env.DB.prepare(`SELECT count(*) AS count
+      FROM product_variants v
+      JOIN products p ON p.tenant_id=v.tenant_id AND p.id=v.product_id
+      WHERE v.tenant_id=? AND v.is_active=1 AND p.is_active=1 AND v.stock<=v.low_stock`).bind(tenantId),
+    c.env.DB.prepare(`SELECT v.id AS variantId,v.product_id AS productId,p.name AS productName,
+      v.name AS variantName,v.barcode,su.name AS unitName,coalesce(pu.name,su.name) AS purchaseUnitName,
+      CASE WHEN p.purchase_unit_id IS NULL OR p.purchase_unit_id=p.sale_unit_id THEN 1000 ELSE p.unit_rate END AS unitRate,
+      v.stock,v.low_stock AS lowStock,p.purchase_price AS purchasePrice,p.revision AS productRevision
+      FROM product_variants v
+      JOIN products p ON p.tenant_id=v.tenant_id AND p.id=v.product_id
+      JOIN catalog_items su ON su.tenant_id=p.tenant_id AND su.id=p.sale_unit_id AND su.type='unit'
+      LEFT JOIN catalog_items pu ON pu.tenant_id=p.tenant_id AND pu.id=p.purchase_unit_id AND pu.type='unit'
+      WHERE v.tenant_id=? AND v.is_active=1 AND p.is_active=1 AND v.stock<=v.low_stock
+      ORDER BY (v.stock - v.low_stock) ASC, v.id ASC LIMIT 100`).bind(tenantId),
+  ])
+  const count = (countRow.results[0] as { count: number } | undefined)?.count ?? 0
+  const items = (listResult.results as LowStockItem[]).map(item =>
+    canCost ? item : { ...item, purchasePrice: null })
+  return c.json({ items, count })
 })
 
 stock.get('/:variantId/history', can('catalog.view'), async c => {
