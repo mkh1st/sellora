@@ -21,6 +21,7 @@ const Expenses = lazy(() => import('./expenses'))
 const Purchases = lazy(() => import('./purchases'))
 const LowStock = lazy(() => import('./stock/low'))
 const Pos = lazy(() => import('./pos'))
+const Print = lazy(() => import('./print'))
 
 export default function Workspace({ user, signOut, busy, error }: {
   user: SessionUser; signOut: () => void; busy: boolean; error: boolean
@@ -80,6 +81,7 @@ export default function Workspace({ user, signOut, busy, error }: {
         {canViewCatalog ? [<Products key="/products/:id" path="/products/:id" />] : []}
         {canUseExpenses ? [<Expenses key="/expenses" path="/expenses" />] : []}
         {canManagePurchases ? [<Purchases key="/purchases" path="/purchases" />] : []}
+        {permits('pos.sell') ? [<Print key="/print/:id" path="/print/:id" />] : []}
         <RoutePanel default title={text.workspace}>{text.missing}</RoutePanel>
       </Router>}
       <div class="account-action">

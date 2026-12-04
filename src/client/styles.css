@@ -204,3 +204,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .nav-pill { transition: none; }
   .sheet[open] { animation: none; }
 }
+
+@media print {
+  body { background: #fff; color: #000; }
+  .top-bar, .topbar, .sidebar, .account-action, .subscription, .toast, .no-print { display: none !important; }
+  .workspace, .workspace-content { display: block; padding: 0; margin: 0; }
+}
