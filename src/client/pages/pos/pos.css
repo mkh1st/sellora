@@ -11,6 +11,12 @@
   align-items: end;
 }
 
+.pos-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .pos-categories {
   display: flex;
   gap: 0.4rem;

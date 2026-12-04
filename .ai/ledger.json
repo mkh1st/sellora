@@ -3,15 +3,13 @@
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
   "current_phase": "P6",
   "current_task": {
-    "id": "P6-S02",
-    "title": "Instant sale (custom item) and quick-add product from POS",
-    "details": "Sell something not in the catalog (name + price, no stock) or create a product inline from POS without leaving the sale.",
-    "next_action": "Do step P6-S02 — start with: POS \"custom item\" line → invoice_items with variant_id NULL, cost 0 (profit report flags it)",
+    "id": "P6-S03",
+    "title": "Receipt / invoice print (58 mm, 80 mm, A4 templates)",
+    "details": "Print or share a correct receipt in the shop's chosen size and template right after a sale or from history.",
+    "next_action": "Do step P6-S03 — start with: /print/:id route, print CSS per size, three templates",
     "files": [
-      "src/client/pages/pos/*",
-      "src/worker/routes/sales.ts",
-      "src/worker/routes/products.ts",
-      "tests/worker/sales.test.ts"
+      "src/client/pages/print/*",
+      "src/client/styles.css"
     ],
     "notes": []
   },
@@ -1338,9 +1336,9 @@
       "id": "P6-S02",
       "phase": "P6",
       "title": "Instant sale (custom item) and quick-add product from POS",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P6-S01"
       ],
@@ -1378,15 +1376,19 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-04T01:44:18Z",
+      "notes": [
+        "2026-12-04T01:42:26Z — started",
+        "2026-12-04T01:44:18Z — Implemented custom item lines (variantId null, cost_amount NULL, zero stock_movements) and POS Quick add product sheet (gated by catalog.manage, calls POST /api/products, refreshes /api/pos/catalog, adds Default variant to cart). Tests: tsc --noEmit, tests/worker/sales.test.ts (4/4), Chromium tests/e2e/pos.spec.ts (6/6 at 375x812 and 1280x800). Security gate 1-10 verified."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P6-S03",
       "phase": "P6",
       "title": "Receipt / invoice print (58 mm, 80 mm, A4 templates)",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P6-S01",
@@ -1812,6 +1814,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-04T01:27:17Z",
+  "last_saved": "2026-12-04T01:44:18Z",
   "last_full_progress_save": "2026-12-03T19:52:10Z"
 }

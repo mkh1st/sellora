@@ -1,6 +1,9 @@
+import type { TargetedSubmitEvent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { safeParse } from 'valibot'
+import type { CatalogItem } from '../../../shared/catalog'
 import type { Party } from '../../../shared/parties'
+import { newProduct, type Product } from '../../../shared/products'
 import { hasPermission } from '../../../shared/roles'
 import { grossSaleLine, recoverSale, type PaymentMethod, type PosCatalogItem, type PosCatalogResponse, type Sale, type SaleReceiptShop } from '../../../shared/sales'
 import { Scanner } from '../../components/Scanner'
@@ -61,6 +64,8 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
   const sameActor = () => user.value?.id === actor.id && user.value?.tenantId === actor.tenantId
   const writable = subscription.value !== 'read-only' && subscription.value !== 'suspended'
   const canChangePrice = hasPermission(actor.role, 'pos.changePrice')
+  const canManageCatalog = hasPermission(actor.role, 'catalog.manage')
+  const showCost = hasPermission(actor.role, 'cost.view')
 
   const [catalog, setCatalog] = useState<CatalogCache | null>(() => cachedCatalog?.scope === scope ? cachedCatalog : null)
   const [catalogError, setCatalogError] = useState(false)
@@ -70,6 +75,8 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
   const [scanOpen, setScanOpen] = useState(false)
   const [cartOpen, setCartOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
+  const [customOpen, setCustomOpen] = useState(false)
+  const [quickAddOpen, setQuickAddOpen] = useState(false)
   const [editIndex, setEditIndex] = useState<number | null>(null)
   const [undoItem, setUndoItem] = useState<{ line: CartLine; index: number } | null>(null)
 
@@ -169,7 +176,9 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
 
   const lineCounts = new Map<number, number>()
   for (const line of state.lines) {
-    lineCounts.set(line.variantId, (lineCounts.get(line.variantId) ?? 0) + line.quantity)
+    if (line.variantId !== null) {
+      lineCounts.set(line.variantId, (lineCounts.get(line.variantId) ?? 0) + line.quantity)
+    }
   }
 
   async function clearIntent(intent: SaleIntent) {
@@ -238,9 +247,10 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
       customerId: args.customerId,
       lines: state.lines.map(l => ({
         variantId: l.variantId,
+        ...(l.variantId === null ? { name: l.name, unitName: l.unitName } : {}),
         quantity: l.quantity,
         unitPrice: l.unitPrice,
-        ...(l.priceOverride ? { priceOverride: true } : {}),
+        ...(l.variantId !== null && l.priceOverride ? { priceOverride: true } : {}),
       })),
       discount,
       paid,
@@ -339,6 +349,11 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
         <Button onClick={() => setScanOpen(true)}>{text.scan}</Button>
       </div>
 
+      <div class="pos-quick-actions">
+        <Button onClick={() => setCustomOpen(true)}>{text.customItem}</Button>
+        {canManageCatalog && <Button onClick={() => setQuickAddOpen(true)} disabled={!writable}>{text.quickAddProduct}</Button>}
+      </div>
+
       {categories.length > 0 && <div class="pos-categories" role="tablist">
         <Button class={categoryId === null ? 'primary' : undefined} onClick={() => setCategoryId(null)}>{text.all}</Button>
         {categories.map(([id, name]) =>
@@ -409,11 +424,57 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
 
     {editIndex !== null && state.lines[editIndex] && <LineEditorSheet
       line={state.lines[editIndex]}
-      catalogItem={items.find(i => i.variantId === state.lines[editIndex].variantId)}
+      catalogItem={state.lines[editIndex].variantId !== null ? items.find(i => i.variantId === state.lines[editIndex].variantId) : undefined}
       canChangePrice={canChangePrice}
       onClose={() => setEditIndex(null)}
       onSave={patch => { updateCartLine(editIndex, patch); setEditIndex(null) }}
       onRemove={() => { handleRemove(editIndex); setEditIndex(null) }} />}
+
+    {customOpen && <CustomItemSheet
+      onClose={() => setCustomOpen(false)}
+      onAdd={item => {
+        addToCart(item)
+        setCustomOpen(false)
+      }} />}
+
+    {quickAddOpen && canManageCatalog && <QuickAddProductSheet
+      showCost={showCost}
+      onClose={() => setQuickAddOpen(false)}
+      onCreated={async (product, unitName) => {
+        let matchedUnitName = unitName
+        try {
+          const fresh = await api<PosCatalogResponse>('/pos/catalog')
+          if (!sameActor()) return
+          if (fresh.items) {
+            const next: CatalogCache = {
+              scope,
+              version: fresh.version,
+              allowNegativeStock: Boolean(fresh.allowNegativeStock),
+              items: fresh.items,
+            }
+            cachedCatalog = next
+            setCatalog(next)
+            const createdVariant = product.variants.find(v => v.name === 'Default') ?? product.variants[0]
+            matchedUnitName = fresh.items.find(i => i.variantId === createdVariant?.id)?.unitName ?? unitName
+          }
+        } catch {
+          cachedCatalog = null
+          setRefresh(v => v + 1)
+        }
+        if (!sameActor()) return
+        const variant = product.variants.find(v => v.name === 'Default') ?? product.variants[0]
+        if (variant) {
+          addToCart({
+            variantId: variant.id,
+            name: product.name,
+            unitName: matchedUnitName,
+            unitPrice: variant.salePrice,
+            catalogPrice: variant.salePrice,
+            priceOverride: false,
+          })
+        }
+        setQuickAddOpen(false)
+      }} />}
 
     {payOpen && <PaySheet
       subtotal={totals.subtotal}
@@ -467,7 +528,7 @@ function CartPanel({ lines, subtotal, discount, total, onEdit, onRemove, onClear
   if (!lines.length) return <Empty>{text.emptyCart}</Empty>
   return <div class="pos-stack">
     <ul class="pos-cart-lines">
-      {lines.map((line, index) => <li key={`${line.variantId}:${index}`} class="pos-cart-line">
+      {lines.map((line, index) => <li key={`${line.variantId ?? 'custom'}:${index}`} class="pos-cart-line">
         <div class="pos-cart-row">
           <strong>{line.name}</strong>
           <Money paisa={grossSaleLine(line.quantity, line.unitPrice)} />
@@ -500,17 +561,18 @@ function LineEditorSheet({ line, catalogItem, canChangePrice, onClose, onSave, o
   const text = posCopy()
   const [qtyText, setQtyText] = useState(String(line.quantity / 1000))
   const [priceText, setPriceText] = useState(String(line.unitPrice / 100))
+  const editablePrice = canChangePrice || line.variantId === null
   const parsedPrice = parseScaled(priceText, 2)
   const belowCost = catalogItem?.unitCost != null && parsedPrice !== null && parsedPrice < catalogItem.unitCost
 
   function apply() {
     const qty = parseScaled(qtyText, 3)
-    const price = canChangePrice ? parseScaled(priceText, 2) : line.unitPrice
+    const price = editablePrice ? parseScaled(priceText, 2) : line.unitPrice
     if (!qty || qty <= 0 || !price || price <= 0) return
     onSave({
       quantity: qty,
       unitPrice: price,
-      priceOverride: price !== line.catalogPrice,
+      priceOverride: line.variantId !== null && price !== line.catalogPrice,
     })
   }
 
@@ -519,7 +581,7 @@ function LineEditorSheet({ line, catalogItem, canChangePrice, onClose, onSave, o
       <strong>{line.name}</strong>
       <Field label={text.quantity} type="text" inputMode="decimal" value={qtyText}
         onInput={e => setQtyText(e.currentTarget.value)} />
-      {canChangePrice && <Field label={text.unitPrice} type="text" inputMode="decimal" value={priceText}
+      {editablePrice && <Field label={text.unitPrice} type="text" inputMode="decimal" value={priceText}
         onInput={e => setPriceText(e.currentTarget.value)} />}
       {belowCost && <p role="status">{text.belowCostWarn}</p>}
       <div class="sheet-actions">
@@ -528,6 +590,179 @@ function LineEditorSheet({ line, catalogItem, canChangePrice, onClose, onSave, o
         <Button class="primary" onClick={apply}>{text.save}</Button>
       </div>
     </div>
+  </Sheet>
+}
+
+function CustomItemSheet({ onClose, onAdd }: {
+  onClose: () => void
+  onAdd: (item: Omit<CartLine, 'quantity'> & { quantity: number }) => void
+}) {
+  const text = posCopy()
+  const [name, setName] = useState('')
+  const [priceText, setPriceText] = useState('')
+  const [qtyText, setQtyText] = useState('1')
+  const [unitName, setUnitName] = useState(text.defaultUnit)
+  const [error, setError] = useState('')
+
+  function submit(event: TargetedSubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const trimmedName = name.trim()
+    const trimmedUnit = unitName.trim() || text.defaultUnit
+    const unitPrice = parseScaled(priceText, 2)
+    const quantity = parseScaled(qtyText.trim() || '1', 3)
+    if (!trimmedName || trimmedName.length > 120 || /[\u0000-\u001f\u007f]/.test(trimmedName)
+      || trimmedUnit.length > 60 || /[\u0000-\u001f\u007f]/.test(trimmedUnit)
+      || !unitPrice || unitPrice <= 0 || unitPrice > 1_000_000_000
+      || !quantity || quantity <= 0 || quantity > 1_000_000_000) {
+      setError(text.customInvalid)
+      return
+    }
+    onAdd({
+      variantId: null,
+      name: trimmedName,
+      unitName: trimmedUnit,
+      quantity,
+      unitPrice,
+      catalogPrice: unitPrice,
+      priceOverride: false,
+    })
+  }
+
+  return <Sheet title={text.customItemTitle} open onClose={onClose}>
+    <form class="pos-stack" onSubmit={submit}>
+      <Field label={text.itemName} value={name} maxLength={120} required
+        onInput={e => { setName(e.currentTarget.value); setError('') }} />
+      <Field label={text.unitPrice} type="text" inputMode="decimal" value={priceText} required
+        onInput={e => { setPriceText(e.currentTarget.value); setError('') }} />
+      <Field label={text.quantity} type="text" inputMode="decimal" value={qtyText}
+        onInput={e => { setQtyText(e.currentTarget.value); setError('') }} />
+      <Field label={text.unitName} value={unitName} maxLength={60}
+        onInput={e => { setUnitName(e.currentTarget.value); setError('') }} />
+      {error && <p role="alert">{error}</p>}
+      <div class="sheet-actions">
+        <Button onClick={onClose}>{text.close}</Button>
+        <Button type="submit" class="primary">{text.addToCart}</Button>
+      </div>
+    </form>
+  </Sheet>
+}
+
+function QuickAddProductSheet({ showCost, onClose, onCreated }: {
+  showCost: boolean
+  onClose: () => void
+  onCreated: (product: Product, unitName: string) => Promise<void>
+}) {
+  const text = posCopy()
+  const [units, setUnits] = useState<CatalogItem[] | null>(null)
+  const [name, setName] = useState('')
+  const [salePriceText, setSalePriceText] = useState('')
+  const [saleUnitId, setSaleUnitId] = useState(0)
+  const [purchasePriceText, setPurchasePriceText] = useState('')
+  const [openingStockText, setOpeningStockText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [clientRef, setClientRef] = useState(() => crypto.randomUUID())
+  const dirtyAfterFailure = useRef(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void api<{ items: CatalogItem[] }>('/catalog?type=unit', { signal: controller.signal })
+      .then(res => {
+        if (controller.signal.aborted) return
+        setUnits(res.items)
+        const preferred = res.items.find(u => u.name.toLowerCase() === 'pcs')
+          ?? res.items.find(u => u.name.toLowerCase() === 'piece')
+          ?? res.items[0]
+        if (preferred) setSaleUnitId(preferred.id)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setUnits([])
+          setError(text.quickAddError)
+        }
+      })
+    return () => controller.abort()
+  }, [])
+
+  function markEdited() {
+    setError('')
+    if (dirtyAfterFailure.current) {
+      dirtyAfterFailure.current = false
+      setClientRef(crypto.randomUUID())
+    }
+  }
+
+  async function submit(event: TargetedSubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || !units) return
+    const salePrice = parseScaled(salePriceText, 2)
+    const purchasePrice = showCost && purchasePriceText.trim() ? parseScaled(purchasePriceText, 2) : null
+    const openingStock = openingStockText.trim() ? parseScaled(openingStockText, 3) : 0
+    if ((showCost && purchasePriceText.trim() && purchasePrice === null)
+      || (openingStockText.trim() && openingStock === null)) {
+      setError(text.quickAddInvalid)
+      return
+    }
+    const payload = {
+      clientRef,
+      name: name.trim(),
+      saleUnitId,
+      unitRate: 1000,
+      ...(purchasePrice !== null ? { purchasePrice } : {}),
+      variants: [{
+        salePrice: salePrice ?? 0,
+        ...(openingStock && openingStock > 0 ? { openingStock } : {}),
+      }],
+    }
+    const parsed = safeParse(newProduct, payload)
+    if (!parsed.success) {
+      setError(text.quickAddInvalid)
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const res = await api<{ product: Product }>('/products', {
+        method: 'POST',
+        body: parsed.output,
+      })
+      const unitName = units.find(u => u.id === saleUnitId)?.name ?? text.defaultUnit
+      await onCreated(res.product, unitName)
+    } catch {
+      dirtyAfterFailure.current = true
+      setError(text.quickAddError)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <Sheet title={text.quickAddTitle} open onClose={onClose} busy={busy}>
+    <form class="pos-stack" onSubmit={event => void submit(event)}>
+      <Field label={text.productName} value={name} maxLength={120} required disabled={busy}
+        onInput={e => { setName(e.currentTarget.value); markEdited() }} />
+      <Field label={text.salePrice} type="text" inputMode="decimal" value={salePriceText} required disabled={busy}
+        onInput={e => { setSalePriceText(e.currentTarget.value); markEdited() }} />
+      <label class="field">
+        <span>{text.saleUnit}</span>
+        {units === null ? <p role="status">{text.unitsLoading}</p> : <select
+          value={String(saleUnitId)}
+          disabled={busy || !units.length}
+          onChange={e => { setSaleUnitId(Number(e.currentTarget.value)); markEdited() }}>
+          {units.map(unit => <option key={unit.id} value={String(unit.id)}>{unit.name}</option>)}
+        </select>}
+      </label>
+      {showCost && <Field label={text.purchasePrice} type="text" inputMode="decimal" value={purchasePriceText} disabled={busy}
+        onInput={e => { setPurchasePriceText(e.currentTarget.value); markEdited() }} />}
+      <Field label={text.openingStock} type="text" inputMode="decimal" value={openingStockText} disabled={busy}
+        onInput={e => { setOpeningStockText(e.currentTarget.value); markEdited() }} />
+      {error && <p role="alert">{error}</p>}
+      <div class="sheet-actions">
+        <Button onClick={onClose} disabled={busy}>{text.close}</Button>
+        <Button type="submit" class="primary" disabled={busy || !units || !saleUnitId}>
+          {busy ? text.saving : text.saveAndAdd}
+        </Button>
+      </div>
+    </form>
   </Sheet>
 }
 

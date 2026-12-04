@@ -219,3 +219,92 @@ test('serializes parallel sales with sequential invoice numbers and enforces neg
   const mgrSale = results.find(d => d.sale.createdBy !== 4)!
   expect((await saleReq('/' + mgrSale.sale.id, 'GET', undefined, sales)).status).toBe(404)
 })
+
+test('supports custom item sales, mixed stocked+custom lines with apportioned discount, and replay name conflict', async () => {
+  // Missing name on custom item -> 400
+  const missingName = await saleReq('', 'POST', {
+    clientRef: crypto.randomUUID(),
+    lines: [{ variantId: null, quantity: 1000, unitPrice: 500 }],
+    discount: 0, paid: 500, paymentMethod: 'cash', subtotal: 500, total: 500, due: 0,
+  }, sales)
+  expect(missingName.status).toBe(400)
+
+  // Custom-only sale (by salesman) creates invoice + invoice_items (variant_id NULL, cost_amount NULL) with ZERO stock_movements
+  const customRef = crypto.randomUUID()
+  const customPayload = {
+    clientRef: customRef,
+    lines: [{ variantId: null, name: 'Packing Service', quantity: 2000, unitPrice: 1500 }],
+    discount: 0,
+    paid: 3000,
+    paymentMethod: 'cash' as const,
+    subtotal: 3000,
+    total: 3000,
+    due: 0,
+  }
+  const customRes = await saleReq('', 'POST', customPayload, sales)
+  expect(customRes.status, await customRes.clone().text()).toBe(201)
+  const customBody = await customRes.json<{ sale: { id: number; lines: { variantId: number | null; name: string; unitName: string; baseUnitName: string; unitRate: number; total: number }[] } }>()
+  expect(customBody.sale.lines[0]).toMatchObject({
+    variantId: null,
+    name: 'Packing Service',
+    unitName: 'pcs',
+    baseUnitName: 'pcs',
+    unitRate: 1000,
+    total: 3000,
+  })
+
+  const customRow = await env.DB.prepare(
+    'SELECT variant_id AS variantId, name, unit_name AS unitName, base_unit_name AS baseUnitName, unit_rate AS unitRate, cost_amount AS costAmount FROM invoice_items WHERE tenant_id=1 AND invoice_id=?'
+  ).bind(customBody.sale.id).first()
+  expect(customRow).toEqual({
+    variantId: null,
+    name: 'Packing Service',
+    unitName: 'pcs',
+    baseUnitName: 'pcs',
+    unitRate: 1000,
+    costAmount: null,
+  })
+  const customMoves = await env.DB.prepare(
+    'SELECT count(*) AS cnt FROM stock_movements WHERE tenant_id=1 AND invoice_id=?'
+  ).bind(customBody.sale.id).first<number>('cnt')
+  expect(customMoves).toBe(0)
+
+  // Replay with identical payload -> 200; replay with different custom line name -> 409
+  const customReplay = await saleReq('', 'POST', customPayload, sales)
+  expect(customReplay.status).toBe(200)
+  const nameConflict = await saleReq('', 'POST', {
+    ...customPayload,
+    lines: [{ variantId: null, name: 'Different Service', quantity: 2000, unitPrice: 1500 }],
+  }, sales)
+  expect(nameConflict.status).toBe(409)
+
+  // Mixed stocked + custom lines with discount apportioned by gross weight
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO product_variants(id,tenant_id,product_id,name,sale_price,stock,stock_value) VALUES(65,1,1,'Mixed',200,2000,80)"),
+    env.DB.prepare("INSERT INTO stock_movements(tenant_id,variant_id,type,qty,value_delta,biz_date,created_by) VALUES(1,65,'opening',2000,80,'2026-12-01',2)"),
+  ])
+  const mixedRes = await saleReq('', 'POST', {
+    clientRef: crypto.randomUUID(),
+    lines: [
+      { variantId: 65, quantity: 1000, unitPrice: 200 },
+      { variantId: null, name: 'Custom Wrap', unitName: 'Roll', quantity: 1000, unitPrice: 400 },
+    ],
+    discount: 30,
+    paid: 570,
+    paymentMethod: 'cash' as const,
+    subtotal: 600,
+    total: 570,
+    due: 0,
+  }, owner)
+  expect(mixedRes.status, await mixedRes.clone().text()).toBe(201)
+  const mixedBody = await mixedRes.json<{ sale: { id: number; lines: { variantId: number | null; name: string; unitName: string; discount: number; costAmount: number | null }[] } }>()
+  expect(mixedBody.sale.lines).toEqual([
+    expect.objectContaining({ variantId: 65, discount: 10, costAmount: 40 }),
+    expect.objectContaining({ variantId: null, name: 'Custom Wrap', unitName: 'Roll', discount: 20, costAmount: null }),
+  ])
+  const mixedMoves = await env.DB.prepare(
+    'SELECT variant_id AS variantId, qty, value_delta AS valueDelta FROM stock_movements WHERE tenant_id=1 AND invoice_id=?'
+  ).bind(mixedBody.sale.id).all()
+  expect(mixedMoves.results).toEqual([{ variantId: 65, qty: -1000, valueDelta: -40 }])
+  expect(await pool(65)).toEqual({ stock: 1000, value: 40 })
+})

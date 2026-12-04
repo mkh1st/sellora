@@ -123,3 +123,68 @@ test('handles partial payment with customer due, undo remove and retry recovery'
   await payDialog.getByRole('button', { name: 'Complete sale', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Sale completed' })).toBeVisible()
 })
+
+test('adds a custom item and sells it, and quick-add product is owner-only and adds to catalog and cart', async ({ page }) => {
+  // Salesman sees Custom item, does NOT see Quick add product
+  await openPos(page, 'sales@example.test')
+  await expect(page.getByRole('button', { name: 'Custom item', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Quick add product', exact: true })).toHaveCount(0)
+
+  // Salesman adds a custom item and completes sale
+  await page.getByRole('button', { name: 'Custom item', exact: true }).click()
+  const customDialog = page.getByRole('dialog', { name: 'Add custom item' })
+  await expect(customDialog).toBeVisible()
+  await customDialog.getByLabel('Item name', { exact: true }).fill('Gift Wrap')
+  await customDialog.getByLabel('Unit price (৳)', { exact: true }).fill('25')
+  await customDialog.getByLabel('Quantity', { exact: true }).fill('2')
+  await customDialog.getByLabel('Unit (optional)', { exact: true }).fill('Sheet')
+  await customDialog.getByRole('button', { name: 'Add to cart', exact: true }).click()
+  await expect(customDialog).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Pay', exact: true }).first().click()
+  const payDialog = page.getByRole('dialog', { name: 'Payment' })
+  await payDialog.getByRole('button', { name: 'Complete sale', exact: true }).click()
+  const doneDialog = page.getByRole('dialog', { name: 'Sale completed' })
+  await expect(doneDialog).toBeVisible()
+  await expect(doneDialog).toContainText('৳50.00')
+
+  const href = await doneDialog.getByRole('link', { name: 'Print receipt', exact: true }).getAttribute('href')
+  const customSaleId = href!.split('/').pop()!
+  const persisted = await page.evaluate(async id => {
+    const res = await fetch('/api/sales/' + id)
+    return res.json() as Promise<{ sale: { total: number; lines: { variantId: number | null; name: string; unitName: string }[] } }>
+  }, customSaleId)
+  expect(persisted.sale.total).toBe(5000)
+  expect(persisted.sale.lines[0]).toMatchObject({ variantId: null, name: 'Gift Wrap', unitName: 'Sheet' })
+
+  // Sign out and log in as owner to verify Quick add product
+  await page.getByRole('button', { name: 'New sale', exact: true }).click()
+  await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }))
+  await openPos(page, 'owner@example.test')
+
+  await expect(page.getByRole('button', { name: 'Quick add product', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Quick add product', exact: true }).click()
+
+  const quickDialog = page.getByRole('dialog', { name: 'Quick add product' })
+  await expect(quickDialog).toBeVisible()
+  const productName = 'QuickDrink-' + crypto.randomUUID().slice(0, 6)
+  await quickDialog.getByLabel('Product name', { exact: true }).fill(productName)
+  await quickDialog.getByLabel('Sale price (৳)', { exact: true }).fill('35')
+  await quickDialog.getByLabel('Purchase price (৳, optional)', { exact: true }).fill('25')
+  await quickDialog.getByLabel('Opening stock (optional)', { exact: true }).fill('10')
+  await quickDialog.getByRole('button', { name: 'Save & add to cart', exact: true }).click()
+  await expect(quickDialog).toHaveCount(0)
+
+  // Newly created product appears in POS catalog tiles AND in cart
+  await expect(page.getByRole('button', { name: new RegExp(productName) })).toBeVisible()
+  const mobile = await page.locator('.pos-sticky-bar').isVisible()
+  if (mobile) {
+    await expect(page.locator('.pos-sticky-bar')).toContainText('৳35.00')
+    await page.locator('.pos-sticky-bar button').first().click()
+    await expect(page.getByRole('dialog', { name: 'Cart' })).toContainText(productName)
+    await page.getByRole('dialog', { name: 'Cart' }).getByRole('button', { name: 'Close', exact: true }).click()
+  } else {
+    await expect(page.locator('.pos-desktop-cart')).toContainText(productName)
+    await expect(page.locator('.pos-desktop-cart')).toContainText('৳35.00')
+  }
+})

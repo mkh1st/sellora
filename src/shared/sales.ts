@@ -8,12 +8,22 @@ export const paymentMethods = ['cash', 'digital'] as const
 export type PaymentMethod = typeof paymentMethods[number]
 export const saleAction = v.picklist(['create', 'void'])
 
-const saleLine = v.strictObject({
-  variantId: catalogId,
-  quantity: integer(1, 1_000_000_000),
-  unitPrice: integer(1, 1_000_000_000),
-  priceOverride: v.optional(v.boolean()),
-})
+const lineName = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120),
+  v.check(value => !/[\u0000-\u001f\u007f]/.test(value)))
+const lineUnitName = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(60),
+  v.check(value => !/[\u0000-\u001f\u007f]/.test(value)))
+
+const saleLine = v.pipe(
+  v.strictObject({
+    variantId: v.nullable(catalogId),
+    name: v.optional(lineName),
+    unitName: v.optional(lineUnitName),
+    quantity: integer(1, 1_000_000_000),
+    unitPrice: integer(1, 1_000_000_000),
+    priceOverride: v.optional(v.boolean()),
+  }),
+  v.check(line => line.variantId !== null || line.name !== undefined),
+)
 
 export const newSale = v.pipe(
   v.strictObject({

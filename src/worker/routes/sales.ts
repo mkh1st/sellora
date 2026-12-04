@@ -201,7 +201,14 @@ sales.post('/', limit, async c => {
 
   const hash = await fingerprint([
     customerId, discount, paid, paymentMethod, note || null, input.subtotal, input.total, input.due,
-    input.lines.map(line => [line.variantId, line.quantity, line.unitPrice, Boolean(line.priceOverride)]),
+    input.lines.map(line => [
+      line.variantId,
+      line.name ?? null,
+      line.unitName ?? null,
+      line.quantity,
+      line.unitPrice,
+      Boolean(line.priceOverride),
+    ]),
   ])
   const prior = await findReplay(c, createOperation, clientRef)
   if (prior) return replayResponse(c, prior, null, hash)
@@ -215,21 +222,26 @@ sales.post('/', limit, async c => {
 
   const { DB: db } = c.env
   const { tenantId, tenant, user } = c.var
-  const variantIds = [...new Set(input.lines.map(line => line.variantId))]
-  const { results } = await db.prepare(`
-    SELECT v.id, p.name AS productName, v.name AS variantName, su.name AS unitName,
-      v.sale_price AS salePrice, v.stock, v.stock_value AS stockValue, t.allow_negative_stock AS allowNegativeStock
-    FROM product_variants v
-    JOIN products p ON p.tenant_id=v.tenant_id AND p.id=v.product_id AND p.is_active=1
-    JOIN catalog_items su ON su.tenant_id=p.tenant_id AND su.id=p.sale_unit_id AND su.type='unit'
-    JOIN tenants t ON t.id=v.tenant_id
-    WHERE v.tenant_id=? AND v.is_active=1 AND v.id IN (SELECT value FROM json_each(?))
-  `).bind(tenantId, JSON.stringify(variantIds)).all<VariantSnapshot>()
+  const variantIds = [...new Set(input.lines.flatMap(line => line.variantId !== null ? [line.variantId] : []))]
+  const { results } = variantIds.length > 0
+    ? await db.prepare(`
+        SELECT v.id, p.name AS productName, v.name AS variantName, su.name AS unitName,
+          v.sale_price AS salePrice, v.stock, v.stock_value AS stockValue, t.allow_negative_stock AS allowNegativeStock
+        FROM product_variants v
+        JOIN products p ON p.tenant_id=v.tenant_id AND p.id=v.product_id AND p.is_active=1
+        JOIN catalog_items su ON su.tenant_id=p.tenant_id AND su.id=p.sale_unit_id AND su.type='unit'
+        JOIN tenants t ON t.id=v.tenant_id
+        WHERE v.tenant_id=? AND v.is_active=1 AND v.id IN (SELECT value FROM json_each(?))
+      `).bind(tenantId, JSON.stringify(variantIds)).all<VariantSnapshot>()
+    : { results: [] as VariantSnapshot[] }
   if (results.length !== variantIds.length) return c.notFound()
 
   const snapshots = new Map(results.map(row => [row.id, row]))
   const priceOverrides: { variantId: number; catalogPrice: number; overridePrice: number }[] = []
   const resolvedLines = input.lines.map(line => {
+    if (line.variantId === null) {
+      return { ...line, unitPrice: line.unitPrice, snap: null as VariantSnapshot | null }
+    }
     const snap = snapshots.get(line.variantId)!
     if (!line.priceOverride && line.unitPrice !== snap.salePrice) {
       return null
@@ -238,7 +250,7 @@ sales.post('/', limit, async c => {
       priceOverrides.push({ variantId: line.variantId, catalogPrice: snap.salePrice, overridePrice: line.unitPrice })
     }
     const unitPrice = line.priceOverride ? line.unitPrice : snap.salePrice
-    return { ...line, unitPrice, snap }
+    return { ...line, unitPrice, snap: snap as VariantSnapshot | null }
   })
   if (resolvedLines.some(line => line === null)) {
     const committed = await findReplay(c, createOperation, clientRef)
@@ -267,6 +279,7 @@ sales.post('/', limit, async c => {
 
   const grouped = new Map<number, { qty: number; lineIndexes: number[] }>()
   checkedLines.forEach((line, index) => {
+    if (line.variantId === null) return
     const entry = grouped.get(line.variantId) ?? { qty: 0, lineIndexes: [] }
     entry.qty += line.quantity
     entry.lineIndexes.push(index)
@@ -308,22 +321,38 @@ sales.post('/', limit, async c => {
     })
   }
 
-  const invoiceLines = checkedLines.map((line, index) => ({
-    variantId: line.variantId,
-    name: line.snap.variantName === 'Default' ? line.snap.productName : `${line.snap.productName} / ${line.snap.variantName}`,
-    quantity: line.quantity,
-    unitName: line.snap.unitName,
-    unitPrice: line.unitPrice,
-    total: gross[index],
-    discount: lineDiscounts[index],
-    costAmount: lineCosts[index],
-  }))
+  const invoiceLines = checkedLines.map((line, index) => {
+    if (line.variantId === null) {
+      return {
+        variantId: null,
+        name: line.name!,
+        quantity: line.quantity,
+        unitName: line.unitName ?? 'pcs',
+        unitPrice: line.unitPrice,
+        total: gross[index],
+        discount: lineDiscounts[index],
+        costAmount: null,
+      }
+    }
+    const snap = line.snap!
+    return {
+      variantId: line.variantId,
+      name: snap.variantName === 'Default' ? snap.productName : `${snap.productName} / ${snap.variantName}`,
+      quantity: line.quantity,
+      unitName: snap.unitName,
+      unitPrice: line.unitPrice,
+      total: gross[index],
+      discount: lineDiscounts[index],
+      costAmount: lineCosts[index],
+    }
+  })
 
   const day = businessDay(tenant!)
   try {
+    const stocksJson = JSON.stringify(stocks)
     const guards = [
       accessGuard(c, day, needsNegative),
-      db.prepare(`INSERT INTO rejected_business_actions(reason)
+      ...(stocks.length > 0 ? [db.prepare(`INSERT INTO rejected_business_actions(reason)
         SELECT 'sale variant changed' WHERE EXISTS (SELECT 1 FROM json_each(?) e WHERE NOT EXISTS (
           SELECT 1 FROM product_variants v
           JOIN products p ON p.tenant_id=v.tenant_id AND p.id=v.product_id AND p.is_active=1
@@ -332,13 +361,21 @@ sales.post('/', limit, async c => {
             AND v.stock=${quoted('stock')} AND v.stock_value IS ${quoted('stockValue')}
             AND (${quoted('checkPrice')}=0 OR v.sale_price=${quoted('salePrice')})
             AND su.name=${quoted('unitName')}
-        ))`).bind(JSON.stringify(stocks), tenantId),
+        ))`).bind(stocksJson, tenantId)] : []),
       db.prepare(`INSERT INTO rejected_business_actions(reason) SELECT 'sale counter exhausted'
         FROM tenants WHERE id=? AND next_sale_no>=?`).bind(tenantId, maxSaleTotal),
       ...(customerId !== null ? [customerGuard(c, customerId, computedDue, true)] : []),
     ]
 
-    const stocksJson = JSON.stringify(stocks)
+    const stockStatements = stocks.length > 0 ? [
+      db.prepare(`UPDATE product_variants AS v SET stock=${quoted('nextStock')},stock_value=${quoted('nextValue')},updated_at=unixepoch()
+        FROM json_each(?) e WHERE v.tenant_id=? AND v.id=${quoted('id')}`).bind(stocksJson, tenantId),
+      db.prepare(`INSERT INTO stock_movements(tenant_id,variant_id,type,qty,value_delta,invoice_id,invoice_type,note,biz_date,created_by)
+        SELECT o.tenant_id,${quoted('id')},'sale',${quoted('qty')},${quoted('delta')},o.result_id,'sale',NULL,?,o.actor_id
+        FROM operation_requests o JOIN json_each(?) e
+        WHERE o.tenant_id=? AND o.operation=? AND o.client_ref=?`).bind(day.day, stocksJson, tenantId, createOperation, clientRef),
+    ] : []
+
     const auditStatements = priceOverrides.length > 0 || discount > 0
       ? [db.prepare(`INSERT INTO audit_logs(tenant_id,user_id,action,entity,entity_id,data)
           SELECT ?,?,'sale.create','invoice',o.result_id,?
@@ -364,12 +401,7 @@ sales.post('/', limit, async c => {
         FROM operation_requests o JOIN json_each(?) e
         WHERE o.tenant_id=? AND o.operation=? AND o.client_ref=? ORDER BY e.key`)
         .bind(JSON.stringify(invoiceLines), tenantId, createOperation, clientRef),
-      db.prepare(`UPDATE product_variants AS v SET stock=${quoted('nextStock')},stock_value=${quoted('nextValue')},updated_at=unixepoch()
-        FROM json_each(?) e WHERE v.tenant_id=? AND v.id=${quoted('id')}`).bind(stocksJson, tenantId),
-      db.prepare(`INSERT INTO stock_movements(tenant_id,variant_id,type,qty,value_delta,invoice_id,invoice_type,note,biz_date,created_by)
-        SELECT o.tenant_id,${quoted('id')},'sale',${quoted('qty')},${quoted('delta')},o.result_id,'sale',NULL,?,o.actor_id
-        FROM operation_requests o JOIN json_each(?) e
-        WHERE o.tenant_id=? AND o.operation=? AND o.client_ref=?`).bind(day.day, stocksJson, tenantId, createOperation, clientRef),
+      ...stockStatements,
       db.prepare('UPDATE tenants SET next_sale_no=next_sale_no+1 WHERE id=?').bind(tenantId),
       ...auditStatements,
     ])

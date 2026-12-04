@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import { grossSaleLine } from '../../shared/sales'
 
 export type CartLine = {
-  variantId: number
+  variantId: number | null
   name: string
   unitName: string
   quantity: number
@@ -35,8 +35,10 @@ export function loadCart(tenantId: number | null, userId: number) {
     if (!raw) { cart.value = emptyCart(); return }
     const parsed = JSON.parse(raw) as Partial<CartState>
     const lines = Array.isArray(parsed.lines) ? parsed.lines.filter(line =>
-      line && Number.isSafeInteger(line.variantId) && line.variantId > 0 &&
-      typeof line.name === 'string' && typeof line.unitName === 'string' &&
+      line &&
+      (line.variantId === null || (Number.isSafeInteger(line.variantId) && line.variantId > 0)) &&
+      typeof line.name === 'string' && line.name.trim().length > 0 &&
+      typeof line.unitName === 'string' && line.unitName.trim().length > 0 &&
       Number.isSafeInteger(line.quantity) && line.quantity > 0 &&
       Number.isSafeInteger(line.unitPrice) && line.unitPrice > 0 &&
       Number.isSafeInteger(line.catalogPrice) && line.catalogPrice > 0) : []
@@ -59,7 +61,12 @@ function persist(next: CartState) {
 export function addToCart(item: Omit<CartLine, 'quantity'> & { quantity?: number }) {
   const qty = item.quantity ?? 1000
   const current = cart.value
-  const index = current.lines.findIndex(l => l.variantId === item.variantId && !l.priceOverride && l.unitPrice === item.unitPrice)
+  const index = current.lines.findIndex(l =>
+    l.variantId === item.variantId &&
+    (item.variantId !== null || (l.name === item.name && l.unitName === item.unitName)) &&
+    !l.priceOverride &&
+    l.unitPrice === item.unitPrice,
+  )
   if (index >= 0) {
     const lines = current.lines.map((line, i) => i === index ? { ...line, quantity: line.quantity + qty } : line)
     persist({ ...current, lines })
