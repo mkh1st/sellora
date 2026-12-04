@@ -75,6 +75,16 @@ export function undoStockReceipt(stock: number, value: number | null, qty: numbe
   return { nextStock, nextValue: nextStock < 0 ? null : remaining, delta: -delta }
 }
 
+export function undoSaleStock(stock: number, value: number | null, qty: number, delta: number | null) {
+  if (value === null || delta === null || qty >= 0 || delta > 0) return null
+  const nextStock = stock - qty
+  const nextValue = value - delta
+  if (!Number.isSafeInteger(nextStock) || !Number.isSafeInteger(nextValue)) return null
+  if (nextStock < 0 || nextStock > maxPurchaseTotal || nextValue < 0 || nextValue > maxPurchaseTotal) return null
+  if (nextStock === 0 && nextValue !== 0) return null
+  return { nextStock, nextValue, qty: -qty, delta: -delta }
+}
+
 export function adjustStockValue(
   stock: number,
   value: number | null,

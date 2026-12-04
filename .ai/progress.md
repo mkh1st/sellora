@@ -491,3 +491,49 @@ Resolved P5-S02 and P5-S03 stock review findings, completed runtime verification
 - `wrangler.jsonc` — modified (unstaged)
 
 ---
+
+## 2026-12-04 01:50 UTC — Phase P8: Dashboard (today at a glance)
+
+**Status**: 🔄 in progress
+**Next action**: Do step P8-S01 — start with: GET /api/dashboard — a few indexed aggregate queries batched
+
+### Notes
+Completed full Phase P6 (P6-S01..P6-S04): POS catalog cache and 5-tap mobile checkout (61cf896), custom item and POS quick-add product via parallel subagent (df16be1), receipt print 58mm/80mm/A4 templates via parallel subagent (5172e16), and sales list, detail, and guarded void via parallel subagent. Verified full Workerd parallel and serial suites (26 files, 133/133 tests), pos.void mutation check, Chromium E2E across pos+print+sales (10/10 at 375x812 and 1280x800), and vite build (17.11 kB index JS / 4.17 kB CSS gz). Next: Phase P8 (P8-S01) after required reviews (P0-S04*, P6-S01*, P6-S04*).
+
+### Files changed
+- `src/client/pages/print/copy.ts` — created
+- `src/client/pages/print/index.tsx` — created
+- `src/client/pages/print/print.css` — created
+- `src/client/pages/workspace.tsx` — modified
+- `src/client/styles.css` — modified
+- `tests/e2e/print.spec.ts` — created
+- `src/client/lib/cart.ts` — created
+- `src/client/pages/pos/copy.ts` — created
+- `src/client/pages/pos/index.tsx` — created
+- `src/client/pages/pos/pos.css` — created
+- `src/shared/sales.ts` — created
+- `src/worker/routes/sales.ts` — created
+- `tests/e2e/pos.spec.ts` — created
+- `tests/worker/sales.test.ts` — created
+- `src/worker/index.ts` — modified
+- `src/worker/lib/stock.ts` — modified
+- `src/worker/routes/pos.ts` — created
+- `review_report.md` — modified
+- `src/client/pages/purchases/entry.tsx` — modified
+- `src/client/pages/stock/copy.ts` — modified
+- `src/client/pages/stock/low.tsx` — modified
+- `src/shared/stock.ts` — modified
+- `src/worker/routes/stock.ts` — modified
+- `tests/e2e/stock.spec.ts` — modified
+- `tests/worker/stock.test.ts` — modified
+- `src/client/pages/products/form.tsx` — modified
+- `src/client/pages/stock/adjust-sheet.tsx` — modified
+- `ai/ledger.json` — modified (unstaged)
+- `src/client/i18n/bn.ts` — modified (unstaged)
+- `src/client/i18n/en.ts` — modified (unstaged)
+- `wrangler.jsonc` — modified (unstaged)
+- `src/client/pages/sales/` — untracked
+- `tests/e2e/sales.spec.ts` — untracked
+- `tests/worker/void.test.ts` — untracked
+
+---

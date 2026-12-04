@@ -6,6 +6,7 @@ export const en = {
   parties: 'Customers & suppliers',
   expenses: 'Expenses',
   purchases: 'Purchases',
+  sales: 'Sales',
   lowStock: 'Low stock',
   lowStockCount: (count: number) => `${count} low-stock item${count === 1 ? '' : 's'}`,
   shopSettings: 'Shop settings', staff: 'Staff', changePassword: 'Change password', account: 'Account', workspace: 'Workspace', navigation: 'Main navigation',

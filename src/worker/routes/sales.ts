@@ -2,12 +2,12 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { safeParse } from 'valibot'
 import { hasPermission } from '../../shared/roles'
-import { grossSaleLine, maxSaleTotal, newSale, recoverSale,
+import { grossSaleLine, maxSaleTotal, newSale, recoverSale, voidSale,
   type Sale, type SaleInput, type SaleLine, type SaleReceiptShop, type SaleSummary } from '../../shared/sales'
 import type { App } from '../env'
 import { businessDay } from '../lib/dates'
 import { closeOperation, operationCancellation } from '../lib/operation-cancellations'
-import { apportionByWeight, sellStock } from '../lib/stock'
+import { apportionByWeight, sellStock, undoSaleStock } from '../lib/stock'
 import { can } from '../middleware/guard'
 
 type VariantSnapshot = {
@@ -44,10 +44,16 @@ const insufficient = { error: 'INSUFFICIENT_STOCK', message: 'Not enough stock t
 const changed = { error: 'SALE_CHANGED', message: 'Stock, customer, price, or shop access changed. Review and try again.' }
 const conflict = { error: 'SALE_CONFLICT', message: 'This reference belongs to another sale action' }
 const cancelled = { error: 'SALE_CANCELLED', message: 'This sale action was cancelled' }
+const notVoidable = { error: 'SALE_NOT_VOIDABLE', message: 'This sale cannot be voided under the current stock and payment rules' }
 const denied = { error: 'FORBIDDEN', message: 'Permission denied' }
 const limit = bodyLimit({ maxSize: 32 * 1024, onError: c => c.json(invalid, 413) })
 const idOf = (value: string) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : 0
 const quoted = (field: string) => `json_extract(e.value,'$.${field}')`
+function validDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(value)
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value
+}
 
 export const sales = new Hono<App>()
 
@@ -61,12 +67,14 @@ sales.use('*', can('pos.sell'), async (c, next) => {
 
 sales.onError((error, c) => {
   if (error.message.includes('operation reference closed')) return c.json(cancelled, 409)
-  if (error.message.includes('CHECK constraint failed: business_precondition')) return c.json(changed, 409)
+  if (error.message.includes('CHECK constraint failed: business_precondition')) {
+    return c.json(c.req.path.endsWith('/void') ? notVoidable : changed, 409)
+  }
   if (error.message.includes('UNIQUE constraint failed: invoices.tenant_id, invoices.client_ref')) return c.json(conflict, 409)
   return c.json({ error: 'INTERNAL_ERROR', message: 'Internal server error' }, 500)
 })
 
-function accessGuard(c: Context<App>, day: ReturnType<typeof businessDay>, needsNegativeStock = false) {
+function accessGuard(c: Context<App>, day: ReturnType<typeof businessDay>, needsNegativeStock = false, allowSalesman = true) {
   const { tenantId, tenant, sessionId, user } = c.var
   return c.env.DB.prepare(`INSERT INTO rejected_business_actions(reason)
     SELECT 'sale access changed' WHERE NOT EXISTS (
@@ -74,8 +82,9 @@ function accessGuard(c: Context<App>, day: ReturnType<typeof businessDay>, needs
       JOIN users u ON u.tenant_id=t.id AND u.id=s.user_id
       WHERE t.id=? AND t.status='active' AND t.timezone=? AND t.subscription_end>=date(?,'-7 days')
         AND unixepoch()<? AND s.id=? AND s.expires_at>unixepoch() AND u.id=? AND u.is_active=1
-        AND u.role IN ('shop_admin','manager','salesman') AND (?=0 OR t.allow_negative_stock=1)
-    )`).bind(tenantId, tenant!.timezone, day.day, day.endsAt, sessionId, user!.id, Number(needsNegativeStock))
+        AND (u.role IN ('shop_admin','manager') OR (?=1 AND u.role='salesman'))
+        AND (?=0 OR t.allow_negative_stock=1)
+    )`).bind(tenantId, tenant!.timezone, day.day, day.endsAt, sessionId, user!.id, Number(allowSalesman), Number(needsNegativeStock))
 }
 
 function customerGuard(c: Context<App>, customerId: number, dueChange: number, active: boolean) {
@@ -151,6 +160,43 @@ async function replayResponse(c: Context<App>, record: Replay, targetId: number 
   return found ? c.json(found) : c.notFound()
 }
 
+sales.get('/', async c => {
+  const date = c.req.query('date')
+  const partyRaw = c.req.query('party')
+  const partyId = partyRaw !== undefined ? idOf(partyRaw) : null
+  const q = (c.req.query('q') ?? '').trim()
+  const after = c.req.query('after')
+  const cursor = after !== undefined ? idOf(after) : 0
+  if ((date !== undefined && !validDate(date)) || (partyRaw !== undefined && !partyId) || q.length > 120 || (after !== undefined && !cursor)) {
+    return c.json(invalid, 400)
+  }
+  const { tenantId, tenant, user } = c.var
+  const canAll = hasPermission(user!.role, 'reports.view')
+  const day = businessDay(tenant!).day
+  const { results } = await c.env.DB.prepare(`SELECT i.id,i.invoice_no AS invoiceNo,i.party_id AS customerId,p.name AS customerName,
+      p.mobile AS customerMobile,p.address AS customerAddress,
+      i.subtotal,i.discount,i.total,i.paid,i.due,i.payment_method AS paymentMethod,
+      i.status,i.biz_date AS bizDate,i.note,i.void_reason AS voidReason,
+      i.created_by AS createdBy,u.name AS actorName,i.created_at AS createdAt
+    FROM invoices i
+    JOIN tenants t ON t.id=i.tenant_id
+    JOIN users u ON u.tenant_id=i.tenant_id AND u.id=i.created_by
+    LEFT JOIN parties p ON p.tenant_id=i.tenant_id AND p.id=i.party_id AND p.type='customer'
+    WHERE i.tenant_id=? AND i.type='sale'
+      AND (?=1 OR (i.created_by=? AND i.biz_date=?))
+      AND (? IS NULL OR i.biz_date=?)
+      AND (? IS NULL OR i.party_id=?)
+      AND (?='' OR instr(cast(i.invoice_no AS TEXT),?)>0
+        OR instr(lower(printf('%s-%06d',t.invoice_prefix,i.invoice_no)),lower(?))>0
+        OR instr(lower(coalesce(p.name,'')),lower(?))>0)
+      AND (?=0 OR i.id<?)
+    ORDER BY i.id DESC LIMIT 51`)
+    .bind(tenantId, Number(canAll), user!.id, day, date ?? null, date ?? null, partyId, partyId, q, q, q, q, cursor, cursor)
+    .all<SaleSummary>()
+  const rows = results.slice(0, 50)
+  return c.json({ sales: rows, next: results.length > 50 ? rows[49].id : null })
+})
+
 sales.get('/recovery', async c => {
   const { action, clientRef, saleId } = c.req.query()
   const parsed = safeParse(recoverSale, {
@@ -159,6 +205,7 @@ sales.get('/recovery', async c => {
     ...(saleId !== undefined && { saleId: idOf(saleId) }),
   })
   if (!parsed.success) return c.json(invalid, 400)
+  if (parsed.output.action === 'void' && !hasPermission(c.var.user!.role, 'pos.void')) return c.json(denied, 403)
   const targetId = parsed.output.saleId ?? null
   const operation = parsed.output.action === 'create' ? createOperation : voidOperation
   const record = await findReplay(c, operation, parsed.output.clientRef)
@@ -172,9 +219,10 @@ sales.post('/recovery', limit, async c => {
   const parsed = safeParse(recoverSale, await c.req.json().catch(() => null))
   if (!parsed.success) return c.json(invalid, 400)
   const { action, clientRef, saleId } = parsed.output
+  if (action === 'void' && !hasPermission(c.var.user!.role, 'pos.void')) return c.json(denied, 403)
   if (saleId && !(await findSale(c, saleId))) return c.notFound()
   const operation = action === 'create' ? createOperation : voidOperation
-  const terminal = await closeOperation(c, operation, clientRef, saleId ?? null, accessGuard(c, businessDay(c.var.tenant!)))
+  const terminal = await closeOperation(c, operation, clientRef, saleId ?? null, accessGuard(c, businessDay(c.var.tenant!), false, action === 'create'))
   if (terminal.state === 'conflict') return c.json(conflict, 409)
   if (terminal.state === 'committed') {
     const found = await findSale(c, terminal.id)
@@ -188,6 +236,106 @@ sales.get('/:id', async c => {
   if (!id) return c.json(invalid, 400)
   const found = await findSale(c, id)
   return found ? c.json(found) : c.notFound()
+})
+
+sales.post('/:id/void', can('pos.void'), limit, async c => {
+  const id = idOf(c.req.param('id'))
+  const parsed = safeParse(voidSale, await c.req.json().catch(() => null))
+  if (!id || !parsed.success) return c.json(invalid, 400)
+  const { clientRef, reason } = parsed.output
+  const hash = await fingerprint([id, reason])
+  const recorded = await findReplay(c, voidOperation, clientRef)
+  if (recorded) return replayResponse(c, recorded, id, hash)
+  const closure = await operationCancellation(c, voidOperation, clientRef)
+  if (closure) return c.json(closure.targetId === id ? cancelled : conflict, 409)
+
+  const found = await findSale(c, id)
+  if (!found) return c.notFound()
+  const invoice = found.sale
+
+  async function refuse() {
+    const latest = await findReplay(c, voidOperation, clientRef)
+    return latest ? replayResponse(c, latest, id, hash) : c.json(notVoidable, 409)
+  }
+
+  if (invoice.paid !== 0 || invoice.status !== 'done') return refuse()
+
+  const { DB: db } = c.env
+  const { tenantId, tenant, user } = c.var
+
+  const { results } = await db.prepare(`SELECT m.id AS movementId,v.id,v.stock,v.stock_value AS stockValue,m.qty,m.value_delta AS delta
+    FROM stock_movements m JOIN product_variants v ON v.tenant_id=m.tenant_id AND v.id=m.variant_id
+    WHERE m.tenant_id=? AND m.type='sale' AND m.invoice_type='sale' AND m.invoice_id=?`)
+    .bind(tenantId, id)
+    .all<{ movementId: number; id: number; stock: number; stockValue: number | null; qty: number; delta: number | null }>()
+
+  const totals = new Map<number, number>()
+  for (const line of invoice.lines) {
+    if (line.variantId !== null) {
+      totals.set(line.variantId, (totals.get(line.variantId) ?? 0) + line.baseQuantity)
+    }
+  }
+  if (results.length !== totals.size || results.some(row => totals.get(row.id) !== -row.qty)) return refuse()
+
+  const stocks: {
+    movementId: number
+    id: number
+    stock: number
+    stockValue: number | null
+    nextStock: number
+    nextValue: number
+    qty: number
+    delta: number
+  }[] = []
+  for (const row of results) {
+    const undone = undoSaleStock(row.stock, row.stockValue, row.qty, row.delta)
+    if (!undone) return refuse()
+    stocks.push({ movementId: row.movementId, id: row.id, stock: row.stock, stockValue: row.stockValue, ...undone })
+  }
+
+  const stocksJson = JSON.stringify(stocks)
+  const day = businessDay(tenant!)
+  try {
+    await db.batch([
+      accessGuard(c, day, false, false),
+      db.prepare(`INSERT INTO rejected_business_actions(reason) SELECT 'sale settled or reversed'
+        WHERE NOT EXISTS (SELECT 1 FROM invoices i WHERE i.tenant_id=? AND i.type='sale' AND i.id=?
+          AND i.status='done' AND i.paid=0 AND i.due=? AND i.party_id IS ?
+          AND NOT EXISTS(SELECT 1 FROM due_allocations a WHERE a.tenant_id=i.tenant_id AND a.party_id=i.party_id AND a.invoice_id=i.id))`)
+        .bind(tenantId, id, invoice.due, invoice.customerId),
+      db.prepare(`INSERT INTO rejected_business_actions(reason) SELECT 'sale movement is no longer latest'
+        WHERE EXISTS (SELECT 1 FROM json_each(?) e WHERE NOT EXISTS (
+          SELECT 1 FROM product_variants v WHERE v.tenant_id=? AND v.id=${quoted('id')}
+            AND v.stock=${quoted('stock')} AND v.stock_value IS ${quoted('stockValue')}
+            AND ${quoted('movementId')}=(SELECT max(id) FROM stock_movements m
+              WHERE m.tenant_id=v.tenant_id AND m.variant_id=v.id)))`).bind(stocksJson, tenantId),
+      ...(invoice.customerId !== null ? [customerGuard(c, invoice.customerId, -invoice.due, false)] : []),
+      db.prepare(`INSERT INTO operation_requests(tenant_id,operation,client_ref,actor_id,request_hash,result_id,target_id)
+        VALUES(?,?,?,?,?,?,?)`).bind(tenantId, voidOperation, clientRef, user!.id, hash, id, id),
+      db.prepare(`UPDATE invoices SET status='void',voided_by=?,voided_at=unixepoch(),void_reason=?
+        WHERE tenant_id=? AND type='sale' AND id=?`).bind(user!.id, reason, tenantId, id),
+      db.prepare(`UPDATE product_variants AS v SET stock=${quoted('nextStock')},stock_value=${quoted('nextValue')},updated_at=unixepoch()
+        FROM json_each(?) e WHERE v.tenant_id=? AND v.id=${quoted('id')}`).bind(stocksJson, tenantId),
+      db.prepare(`INSERT INTO stock_movements(tenant_id,variant_id,type,qty,value_delta,invoice_id,invoice_type,note,biz_date,created_by)
+        SELECT o.tenant_id,${quoted('id')},'void',${quoted('qty')},${quoted('delta')},?,'sale',?,?,o.actor_id
+        FROM operation_requests o JOIN json_each(?) e
+        WHERE o.tenant_id=? AND o.operation=? AND o.client_ref=?`).bind(id, reason, day.day, stocksJson, tenantId, voidOperation, clientRef),
+      ...(invoice.customerId !== null && invoice.due > 0
+        ? [db.prepare("UPDATE parties SET due=due-? WHERE tenant_id=? AND id=? AND type='customer'")
+            .bind(invoice.due, tenantId, invoice.customerId)]
+        : []),
+      db.prepare(`INSERT INTO audit_logs(tenant_id,user_id,action,entity,entity_id,data)
+        VALUES(?,?,'sale.void','invoice',?,json_object('reason',?))`).bind(tenantId, user!.id, id, reason),
+    ])
+    const updated = await findSale(c, id)
+    return updated ? c.json(updated) : c.notFound()
+  } catch (error) {
+    const committed = await findReplay(c, voidOperation, clientRef)
+    if (committed) return replayResponse(c, committed, id, hash)
+    const closed = await operationCancellation(c, voidOperation, clientRef)
+    if (closed) return c.json(closed.targetId === id ? cancelled : conflict, 409)
+    throw error
+  }
 })
 
 sales.post('/', limit, async c => {

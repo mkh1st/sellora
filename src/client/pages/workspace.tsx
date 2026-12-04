@@ -22,6 +22,7 @@ const Purchases = lazy(() => import('./purchases'))
 const LowStock = lazy(() => import('./stock/low'))
 const Pos = lazy(() => import('./pos'))
 const Print = lazy(() => import('./print'))
+const Sales = lazy(() => import('./sales'))
 
 export default function Workspace({ user, signOut, busy, error }: {
   user: SessionUser; signOut: () => void; busy: boolean; error: boolean
@@ -34,6 +35,7 @@ export default function Workspace({ user, signOut, busy, error }: {
   const canViewParties = permits('customer.add') || permits('supplier.manage')
   const canUseExpenses = permits('expense.add')
   const canManagePurchases = permits('purchase.manage')
+  const canSell = permits('pos.sell')
   const shopUser = user.tenantId !== null
   const status = subscription.value
   const items = [
@@ -69,7 +71,7 @@ export default function Workspace({ user, signOut, busy, error }: {
           item.url === '/dashboard' ? <ShopDashboard key={item.url} path={item.url} showLowStock={canViewCatalog} /> :
           item.url === '/more' ? <MorePanel key={item.url} path={item.url} name={user.name} showSettings={permits('shop.manage')}
             showStaff={canManageUsers} showPassword={shopUser} showCatalog={canViewCatalog} showParties={canViewParties}
-            showExpenses={canUseExpenses} showPurchases={canManagePurchases} /> :
+            showExpenses={canUseExpenses} showPurchases={canManagePurchases} showSales={canSell} /> :
           <RoutePanel key={item.url} path={item.url} title={item.label}>
           {text.pending}
         </RoutePanel>)}
@@ -81,6 +83,7 @@ export default function Workspace({ user, signOut, busy, error }: {
         {canViewCatalog ? [<Products key="/products/:id" path="/products/:id" />] : []}
         {canUseExpenses ? [<Expenses key="/expenses" path="/expenses" />] : []}
         {canManagePurchases ? [<Purchases key="/purchases" path="/purchases" />] : []}
+        {canSell ? [<Sales key="/sales" path="/sales" />] : []}
         {permits('pos.sell') ? [<Print key="/print/:id" path="/print/:id" />] : []}
         <RoutePanel default title={text.workspace}>{text.missing}</RoutePanel>
       </Router>}
@@ -123,15 +126,16 @@ function RoutePanel({ title, children }: {
   </section>
 }
 
-function MorePanel({ name, showSettings, showStaff, showPassword, showCatalog, showParties, showExpenses, showPurchases }: {
+function MorePanel({ name, showSettings, showStaff, showPassword, showCatalog, showParties, showExpenses, showPurchases, showSales }: {
   name: string; showSettings: boolean; showStaff: boolean; showPassword: boolean; showCatalog: boolean
-  showParties: boolean; showExpenses: boolean; showPurchases: boolean; path?: string
+  showParties: boolean; showExpenses: boolean; showPurchases: boolean; showSales: boolean; path?: string
 }) {
   const text = copy.value
   return <section class="route-panel">
     <h2>{text.more}</h2>
     <ul class="account-list">
       <ListRow>{text.account}<strong>{name}</strong></ListRow>
+      {showSales && <li><a class="button" href="/sales">{text.sales}</a></li>}
       {showSettings && <li><a class="button" href="/settings">{text.shopSettings}</a></li>}
       {showStaff && <li><a class="button" href="/users">{text.staff}</a></li>}
       {showCatalog && <li><a class="button" href="/catalog">{text.catalog}</a></li>}

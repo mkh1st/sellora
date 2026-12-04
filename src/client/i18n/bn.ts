@@ -8,6 +8,7 @@ export const bn: typeof en = {
   parties: 'গ্রাহক ও সরবরাহকারী',
   expenses: 'খরচ',
   purchases: 'ক্রয়',
+  sales: 'বিক্রি তালিকা',
   lowStock: 'কম মজুত',
   lowStockCount: (count) => `${count}টি পণ্যের মজুত কম`,
   shopSettings: 'দোকানের সেটিংস', staff: 'কর্মী', changePassword: 'পাসওয়ার্ড পরিবর্তন করুন', account: 'অ্যাকাউন্ট', workspace: 'কর্মক্ষেত্র', navigation: 'প্রধান নেভিগেশন',
