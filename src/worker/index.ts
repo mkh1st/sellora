@@ -13,6 +13,8 @@ import { products } from './routes/products'
 import { expenses } from './routes/expenses'
 import { purchases } from './routes/purchases'
 import { stock } from './routes/stock'
+import { pos } from './routes/pos'
+import { sales } from './routes/sales'
 
 const app = new Hono<App>()
 
@@ -35,6 +37,8 @@ app.route('/api/products', products)
 app.route('/api/expenses', expenses)
 app.route('/api/purchases', purchases)
 app.route('/api/stock', stock)
+app.route('/api/pos', pos)
+app.route('/api/sales', sales)
 app.route('/api/admin/tenants', tenants)
 app.get('/api/health', (c) => c.json(c.var.tenant ? { ok: true, tenant: c.var.tenant.subdomain } : { ok: true }))
 app.get('/files/:key', async (c) => {

@@ -20,6 +20,7 @@ const Products = lazy(() => import('./products'))
 const Expenses = lazy(() => import('./expenses'))
 const Purchases = lazy(() => import('./purchases'))
 const LowStock = lazy(() => import('./stock/low'))
+const Pos = lazy(() => import('./pos'))
 
 export default function Workspace({ user, signOut, busy, error }: {
   user: SessionUser; signOut: () => void; busy: boolean; error: boolean
@@ -62,6 +63,7 @@ export default function Workspace({ user, signOut, busy, error }: {
         {permits('tenant.manage') ? <AdminDashboard path="/" /> : <ShopDashboard path="/" showLowStock={canViewCatalog} />}
         {items.map(item => item.url === '/shops' ? <Shops key={item.url} path={item.url} /> :
           item.url === '/products' ? <Products key={item.url} path={item.url} /> :
+          item.url === '/pos' ? <Pos key={item.url} path={item.url} /> :
           item.url === '/dashboard' && permits('tenant.manage') ? <AdminDashboard key={item.url} path={item.url} /> :
           item.url === '/dashboard' ? <ShopDashboard key={item.url} path={item.url} showLowStock={canViewCatalog} /> :
           item.url === '/more' ? <MorePanel key={item.url} path={item.url} name={user.name} showSettings={permits('shop.manage')}

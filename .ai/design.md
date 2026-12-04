@@ -97,3 +97,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 ## Low-stock list & reorder helper (P5-S03)
 - Shop Home (`/dashboard`) displays a low-stock count link (`data-testid="low-stock-badge"`) when `catalog.view` is permitted, routing to `/stock/low` (also linked from More).
 - `/stock/low` lists active variants at or below `low_stock` ordered by deficit with checkboxes and a `Create purchase` action that transfers selected items in memory (`pendingReorder` signal) to prefill `/purchases` entry lines.
+
+## POS & checkout (P6-S01)
+- `/pos` opens to an auto-focused search input + barcode scanner button, category filter pills, and tappable product tiles (`tap = +1`, long-press = line qty/price sheet).
+- Mobile (`375px`) uses a sticky bottom cart+Pay bar above the bottom navigation and modal `Sheet` dialogs for Cart, Line edit, Payment (`Cash`/`Digital` toggle, `NumberPad`, quick notes `৳100`/`500`/`1000`/`Exact`, live change/due, and customer picker/quick-add), and Sale completed (`Print receipt` / `New sale`). Desktop (`≥800px`) renders a 2-column `catalog | cart` layout.
+- Cart lines persist in `localStorage` without storing cost or customer details; pending checkout references persist under `navigator.locks` for reload-safe recovery.

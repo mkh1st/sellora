@@ -35,6 +35,38 @@ export function receiveStock(stock: number, value: number | null, qty: number, c
   return nextValue <= maxPurchaseTotal ? { nextStock, nextValue, delta } : null
 }
 
+export function apportionByWeight(total: number, weights: number[]) {
+  const amounts = weights.map(() => 0)
+  if (!total) return amounts
+  const whole = weights.reduce((sum, w) => sum + BigInt(w), 0n)
+  if (whole <= 0n) return amounts
+  const order = weights.map((weight, index) => {
+    const share = BigInt(weight) * BigInt(total)
+    amounts[index] = Number(share / whole)
+    return { index, remainder: share % whole }
+  }).sort((a, b) => a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1)
+  const extra = total - amounts.reduce((sum, value) => sum + value, 0)
+  for (let i = 0; i < extra; i++) amounts[order[i].index]++
+  return amounts
+}
+
+export function sellStock(stock: number, value: number | null, qty: number): {
+  nextStock: number
+  nextValue: number | null
+  delta: number | null
+  costTotal: number | null
+} | null {
+  const nextStock = stock - qty
+  if (nextStock < -maxPurchaseTotal) return null
+  if (stock < 0) return { nextStock, nextValue: null, delta: null, costTotal: null }
+  if (stock === 0) return { nextStock, nextValue: null, delta: 0, costTotal: null }
+  if (value === null) return { nextStock, nextValue: nextStock === 0 ? 0 : null, delta: null, costTotal: null }
+  if (nextStock === 0) return { nextStock: 0, nextValue: 0, delta: -value, costTotal: value }
+  if (nextStock < 0) return { nextStock, nextValue: null, delta: -value, costTotal: null }
+  const removed = roundedShare(value, qty, stock)
+  return { nextStock, nextValue: value - removed, delta: -removed, costTotal: removed }
+}
+
 export function undoStockReceipt(stock: number, value: number | null, qty: number, delta: number | null) {
   if (value === null || delta === null) return null
   const nextStock = stock - qty

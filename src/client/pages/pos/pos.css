@@ -1,0 +1,202 @@
+.pos-layout {
+  display: grid;
+  gap: 0.75rem;
+  padding-bottom: 5.5rem;
+}
+
+.pos-search-bar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.pos-categories {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.pos-categories .button {
+  white-space: nowrap;
+  min-height: 40px;
+}
+
+.pos-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.pos-tile {
+  display: grid;
+  gap: 0.25rem;
+  text-align: left;
+  padding: 0.75rem;
+  min-height: 76px;
+  border: 1px solid var(--color-line);
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  cursor: pointer;
+  position: relative;
+}
+
+.pos-tile:active {
+  transform: scale(0.98);
+}
+
+.pos-tile-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.35rem;
+  align-items: start;
+}
+
+.pos-tile-badge {
+  background: var(--color-brand);
+  color: var(--color-brand-ink);
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-tile-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-sticky-bar {
+  position: fixed;
+  bottom: calc(68px + env(safe-area-inset-bottom));
+  inset-inline: max(12px, calc((100% - 540px) / 2));
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 0.85rem;
+  padding: 0.5rem 0.65rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  z-index: 2;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+}
+
+.pos-desktop-cart {
+  display: none;
+}
+
+.pos-cart-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pos-cart-line {
+  border: 1px solid var(--color-line);
+  border-radius: 0.65rem;
+  padding: 0.6rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.pos-cart-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-cart-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.pos-stack {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.pos-quick-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pos-numpad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.pos-numpad .button {
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-summary {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-summary div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pos-summary dt {
+  color: var(--color-muted);
+}
+
+.pos-summary dd {
+  margin: 0;
+}
+
+.pos-undo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (min-width: 800px) {
+  .pos-layout {
+    grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 1fr);
+    align-items: start;
+    padding-bottom: 1rem;
+  }
+
+  .pos-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  .pos-sticky-bar {
+    display: none;
+  }
+
+  .pos-desktop-cart {
+    display: grid;
+    gap: 0.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    padding: 0.9rem;
+    background: var(--color-surface);
+    position: sticky;
+    top: 1rem;
+  }
+}
