@@ -1,16 +1,15 @@
 {
   "project": "Sellora",
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
-  "current_phase": "P8",
+  "current_phase": "P9",
   "current_task": {
-    "id": "P8-S02",
-    "title": "Reports: daily, monthly, yearly + due, stock value, top products, CSV",
-    "details": "Correct money reports by day/month/year: sales, purchases, expenses, gross profit (net booked sales less exact extended COGS, with incomplete cost flagged), loss, net profit, cash vs digital, receivables/payables, stock valuation, top products and CSV export.",
-    "next_action": "Do step P8-S02 — start with: GET /api/reports/summary?from&to&group=day|month|year",
+    "id": "P9-S01",
+    "title": "TWA Android app (Bubblewrap) on the app host",
+    "details": "A signed Android app that opens app.<root> full-screen (verified Digital Asset Links), with splash and icons, tested on the emulator.",
+    "next_action": "Do step P9-S01 — start with: twa/ via bubblewrap init (host app.<root>); signing key kept out of git (ask the user where to store it)",
     "files": [
-      "src/worker/routes/reports.ts",
-      "src/client/pages/reports/*",
-      "tests/worker/reports.test.ts"
+      "twa/**",
+      "public/.well-known/assetlinks.json"
     ],
     "notes": []
   },
@@ -1603,9 +1602,9 @@
       "id": "P8-S02",
       "phase": "P8",
       "title": "Reports: daily, monthly, yearly + due, stock value, top products, CSV",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P8-S01"
       ],
@@ -1647,15 +1646,19 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-07T20:00:57Z",
+      "notes": [
+        "2026-12-07T19:33:12Z — started",
+        "2026-12-07T20:00:57Z — Implemented GET /api/reports/{summary,due,stock-value,top-products,csv} (can('reports.view') + cost.view, BigInt safe sums, biz_date day/month/year bucketing, void exclusion, non-double-counted discount profit, incomplete cost/loss flags, event-date payment/reversal cashflow, formula-safe CSV) and lazy-loaded /reports UI (4 tabs, inline SVG bar chart, en/bn, dark mode, 375px scroll-safe tables). Mutation check: double-subtracting salesDiscount failed golden totals (840 vs 870) and passed after restore. Verification after final edit: T3 npm run check (tsc + 28 files, 143/143 parallel Workerd); T5 vitest --no-file-parallelism (28 files, 143/143 serial); npm run build (index 17.17 kB JS gz, reports 6.11 kB JS gz, index 4.43 kB CSS gz); Chromium E2E dashboard 4/4, reports 4/4, shell 10/10, journey 6/6, stock 8/8 on isolated re-run (combined 6-worker run hit 1/32 pre-existing BulkLow pagination order race in stock.spec.ts:127). Security gate 1-10 verified. NOT verified: Android emulator, independent P8-S02 review."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P9-S01",
       "phase": "P9",
       "title": "TWA Android app (Bubblewrap) on the app host",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P0-S07",
@@ -1835,6 +1838,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-07T19:32:29Z",
+  "last_saved": "2026-12-07T20:00:57Z",
   "last_full_progress_save": "2026-12-04T01:50:28Z"
 }

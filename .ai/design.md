@@ -106,3 +106,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 ## Dashboard (P8-S01)
 - `/dashboard` (lazy-loaded) renders quick actions (`New sale`, `New purchase`, `Add expense`, `Collect due`, hidden when read-only), a 2-column mobile / 4-column desktop KPI grid with `requestAnimationFrame` ease-out count-up numerals (`220 ms`, disabled under `prefers-reduced-motion: reduce`), an incomplete-cost pill when custom/unknown-cost lines exist, a linked low-stock card (`data-testid="low-stock-badge"`), and the 5 most recent sales linking to `/print/:id`.
 - Salesmen (`scope: 'own'`) see only their own today sales, cash vs digital split, and the low-stock card without cost, profit, expenses, due collected, or party balance cards.
+
+## Reports (P8-S02)
+- `/reports` (lazy-loaded, `reports.view` only) uses 4 tabs (`Summary`, `Dues`, `Stock value`, `Top products`) with a top `Export CSV` download action.
+- Summary separates `Booked performance` (`Net sales`, `Purchases`, `Expenses`, `Gross profit`, `Stock loss`, `Net profit`, with incomplete-cost/loss pills) from `Cash & digital movement` (`Net cash`, `Net digital`, `Due collected`, `Supplier paid`), renders an accessible inline SVG bar chart (`Sales vs Expenses`, zero chart library), a horizontally scrollable period breakdown table, and a period-attribution disclosure note.
+- Dues and Stock value support filtering, pagination (`Load more`), archived/unknown-value badges, and horizontal scroll containment inside `.rep-table-wrap` at 375 px.

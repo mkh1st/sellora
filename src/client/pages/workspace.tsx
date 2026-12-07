@@ -22,6 +22,7 @@ const LowStock = lazy(() => import('./stock/low'))
 const Pos = lazy(() => import('./pos'))
 const Print = lazy(() => import('./print'))
 const Sales = lazy(() => import('./sales'))
+const Reports = lazy(() => import('./reports'))
 
 export default function Workspace({ user, signOut, busy, error }: {
   user: SessionUser; signOut: () => void; busy: boolean; error: boolean
@@ -68,6 +69,7 @@ export default function Workspace({ user, signOut, busy, error }: {
           item.url === '/pos' ? <Pos key={item.url} path={item.url} /> :
           item.url === '/dashboard' && permits('tenant.manage') ? <AdminDashboard key={item.url} path={item.url} /> :
           item.url === '/dashboard' ? <Dashboard key={item.url} path={item.url} /> :
+          item.url === '/reports' ? <Reports key={item.url} path={item.url} /> :
           item.url === '/more' ? <MorePanel key={item.url} path={item.url} name={user.name} showSettings={permits('shop.manage')}
             showStaff={canManageUsers} showPassword={shopUser} showCatalog={canViewCatalog} showParties={canViewParties}
             showExpenses={canUseExpenses} showPurchases={canManagePurchases} showSales={canSell} /> :
