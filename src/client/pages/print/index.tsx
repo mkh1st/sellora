@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { validLogo } from '../../../shared/logo'
 import type { Sale, SaleReceiptShop } from '../../../shared/sales'
 import { invoiceTemplates, receiptSizes } from '../../../shared/settings'
@@ -38,6 +38,16 @@ export default function Print({ id }: { id?: string; path?: string }) {
   const [attempt, setAttempt] = useState(0)
   const [sizeOverride, setSizeOverride] = useState<ReceiptSize | null>(null)
   const [templateOverride, setTemplateOverride] = useState<InvoiceTemplate | null>(null)
+  const activeSize = data ? (sizeOverride ?? data.receipt.receiptSize) : undefined
+
+  useLayoutEffect(() => {
+    if (!activeSize) {
+      delete document.documentElement.dataset.receiptSize
+      return
+    }
+    document.documentElement.dataset.receiptSize = activeSize
+    return () => { delete document.documentElement.dataset.receiptSize }
+  }, [activeSize])
 
   useEffect(() => {
     if (!saleId) {

@@ -155,7 +155,7 @@ test('voids an unpaid credit sale, restores stock & due, enforces replay idempot
   const voidedBody = await voidedRes.json<{ sale: { status: string; voidReason: string }; receipt: { previousDue: number; currentDue: number } }>()
   expect(voidedBody.sale.status).toBe('void')
   expect(voidedBody.sale.voidReason).toBe('Customer cancelled')
-  expect(voidedBody.receipt.currentDue).toBe(beforeDue)
+  expect(voidedBody.receipt.currentDue).toBe(beforeDue! + 200)
   expect(await pool(71)).toEqual(beforePool)
   expect(await partyDue(51)).toBe(beforeDue)
 

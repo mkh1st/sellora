@@ -110,45 +110,62 @@ function findReplay(c: Context<App>, operation: string, ref: string) {
     .bind(c.var.tenantId, operation, ref).first<Replay>()
 }
 
-async function findSale(c: Context<App>, id: number): Promise<{ sale: Sale; receipt: SaleReceiptShop } | null> {
+async function findSale(c: Context<App>, id: number, recovery = false): Promise<{ sale: Sale; receipt: SaleReceiptShop } | null> {
   const { DB: db } = c.env
   const { tenantId, tenant, user } = c.var
   const canAll = hasPermission(user!.role, 'reports.view')
   const canCost = hasPermission(user!.role, 'cost.view')
   const day = businessDay(tenant!).day
-  const [invoices, lines, shops] = await db.batch<SaleSummary | SaleLine | Omit<SaleReceiptShop, 'previousDue' | 'currentDue'> & { currentDue: number | null }>([
-    db.prepare(`SELECT i.id,i.invoice_no AS invoiceNo,i.party_id AS customerId,p.name AS customerName,
-      p.mobile AS customerMobile,p.address AS customerAddress,
+  const [invoices, lines, shops] = await db.batch<SaleSummary | SaleLine | SaleReceiptShop & { hasSnapshot: number }>([
+    db.prepare(`SELECT i.id,i.invoice_no AS invoiceNo,i.party_id AS customerId,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_name ELSE p.name END AS customerName,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_mobile ELSE p.mobile END AS customerMobile,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_address ELSE p.address END AS customerAddress,
       i.subtotal,i.discount,i.total,i.paid,i.due,i.payment_method AS paymentMethod,
       i.status,i.biz_date AS bizDate,i.note,i.void_reason AS voidReason,
       i.created_by AS createdBy,u.name AS actorName,i.created_at AS createdAt
       FROM invoices i
       JOIN users u ON u.tenant_id=i.tenant_id AND u.id=i.created_by
+      LEFT JOIN sale_receipts sr ON sr.tenant_id=i.tenant_id AND sr.invoice_id=i.id
       LEFT JOIN parties p ON p.tenant_id=i.tenant_id AND p.id=i.party_id AND p.type='customer'
-      WHERE i.tenant_id=? AND i.type='sale' AND i.id=? AND (?=1 OR (i.created_by=? AND i.biz_date=?))`)
-      .bind(tenantId, id, Number(canAll), user!.id, day),
+      WHERE i.tenant_id=? AND i.type='sale' AND i.id=? AND (?=1 OR (i.created_by=? AND (?=1 OR i.biz_date=?)))`)
+      .bind(tenantId, id, Number(canAll), user!.id, Number(recovery), day),
     db.prepare(`SELECT id,variant_id AS variantId,name,entered_qty AS quantity,qty AS baseQuantity,
       unit_name AS unitName,base_unit_name AS baseUnitName,unit_rate AS unitRate,unit_price AS unitPrice,
       total,discount,cost_amount AS costAmount FROM invoice_items
       WHERE tenant_id=? AND invoice_id=? AND type='sale' ORDER BY id`).bind(tenantId, id),
-    db.prepare(`SELECT t.shop_name AS shopName,t.logo,t.address,t.mobile,t.receipt_size AS receiptSize,
-      t.invoice_template AS invoiceTemplate,t.invoice_prefix AS invoicePrefix,t.invoice_footer AS invoiceFooter,
-      (SELECT p.due FROM parties p JOIN invoices i ON i.tenant_id=p.tenant_id AND i.party_id=p.id
-        WHERE i.tenant_id=t.id AND i.id=? AND p.type='customer') AS currentDue
-      FROM tenants t WHERE t.id=?`).bind(id, tenantId),
+    db.prepare(`SELECT
+      coalesce(sr.shop_name,t.shop_name) AS shopName,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.logo ELSE t.logo END AS logo,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.address ELSE t.address END AS address,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.mobile ELSE t.mobile END AS mobile,
+      coalesce(sr.receipt_size,t.receipt_size) AS receiptSize,
+      coalesce(sr.invoice_template,t.invoice_template) AS invoiceTemplate,
+      coalesce(sr.invoice_prefix,t.invoice_prefix) AS invoicePrefix,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.invoice_footer ELSE t.invoice_footer END AS invoiceFooter,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.previous_due ELSE NULL END AS previousDue,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.current_due ELSE p.due END AS currentDue,
+      (sr.invoice_id IS NOT NULL) AS hasSnapshot
+      FROM invoices i
+      JOIN tenants t ON t.id=i.tenant_id
+      LEFT JOIN sale_receipts sr ON sr.tenant_id=i.tenant_id AND sr.invoice_id=i.id
+      LEFT JOIN parties p ON p.tenant_id=i.tenant_id AND p.id=i.party_id AND p.type='customer'
+      WHERE i.tenant_id=? AND i.type='sale' AND i.id=?`).bind(tenantId, id),
   ])
   const invoice = invoices.results[0] as SaleSummary | undefined
-  const shopRow = shops.results[0] as (Omit<SaleReceiptShop, 'previousDue' | 'currentDue'> & { currentDue: number | null }) | undefined
+  const shopRow = shops.results[0] as (SaleReceiptShop & { hasSnapshot: number }) | undefined
   if (!invoice || !shopRow) return null
   const saleLines = (lines.results as SaleLine[]).map(({ costAmount, ...rest }) =>
     canCost ? { ...rest, costAmount } : rest)
-  const currentDue = shopRow.currentDue
-  const previousDue = currentDue !== null
-    ? Math.max(0, currentDue - (invoice.status === 'done' ? invoice.due : 0))
-    : null
+  const { hasSnapshot, ...receipt } = shopRow
+  if (!hasSnapshot) {
+    receipt.previousDue = receipt.currentDue !== null
+      ? Math.max(0, receipt.currentDue - (invoice.status === 'done' ? invoice.due : 0))
+      : null
+  }
   return {
     sale: { ...invoice, lines: saleLines },
-    receipt: { ...shopRow, currentDue, previousDue },
+    receipt,
   }
 }
 
@@ -156,7 +173,7 @@ async function replayResponse(c: Context<App>, record: Replay, targetId: number 
   if (record.actorId !== c.var.user!.id || record.targetId !== targetId || (hash && record.requestHash !== hash)) {
     return c.json(conflict, 409)
   }
-  const found = await findSale(c, record.id)
+  const found = await findSale(c, record.id, true)
   return found ? c.json(found) : c.notFound()
 }
 
@@ -173,22 +190,25 @@ sales.get('/', async c => {
   const { tenantId, tenant, user } = c.var
   const canAll = hasPermission(user!.role, 'reports.view')
   const day = businessDay(tenant!).day
-  const { results } = await c.env.DB.prepare(`SELECT i.id,i.invoice_no AS invoiceNo,i.party_id AS customerId,p.name AS customerName,
-      p.mobile AS customerMobile,p.address AS customerAddress,
+  const { results } = await c.env.DB.prepare(`SELECT i.id,i.invoice_no AS invoiceNo,i.party_id AS customerId,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_name ELSE p.name END AS customerName,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_mobile ELSE p.mobile END AS customerMobile,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_address ELSE p.address END AS customerAddress,
       i.subtotal,i.discount,i.total,i.paid,i.due,i.payment_method AS paymentMethod,
       i.status,i.biz_date AS bizDate,i.note,i.void_reason AS voidReason,
       i.created_by AS createdBy,u.name AS actorName,i.created_at AS createdAt
     FROM invoices i
     JOIN tenants t ON t.id=i.tenant_id
     JOIN users u ON u.tenant_id=i.tenant_id AND u.id=i.created_by
+    LEFT JOIN sale_receipts sr ON sr.tenant_id=i.tenant_id AND sr.invoice_id=i.id
     LEFT JOIN parties p ON p.tenant_id=i.tenant_id AND p.id=i.party_id AND p.type='customer'
     WHERE i.tenant_id=? AND i.type='sale'
       AND (?=1 OR (i.created_by=? AND i.biz_date=?))
       AND (? IS NULL OR i.biz_date=?)
       AND (? IS NULL OR i.party_id=?)
       AND (?='' OR instr(cast(i.invoice_no AS TEXT),?)>0
-        OR instr(lower(printf('%s-%06d',t.invoice_prefix,i.invoice_no)),lower(?))>0
-        OR instr(lower(coalesce(p.name,'')),lower(?))>0)
+        OR instr(lower(printf('%s-%06d',coalesce(sr.invoice_prefix,t.invoice_prefix),i.invoice_no)),lower(?))>0
+        OR instr(lower(coalesce(sr.customer_name,p.name,'')),lower(?))>0)
       AND (?=0 OR i.id<?)
     ORDER BY i.id DESC LIMIT 51`)
     .bind(tenantId, Number(canAll), user!.id, day, date ?? null, date ?? null, partyId, partyId, q, q, q, q, cursor, cursor)
@@ -220,12 +240,12 @@ sales.post('/recovery', limit, async c => {
   if (!parsed.success) return c.json(invalid, 400)
   const { action, clientRef, saleId } = parsed.output
   if (action === 'void' && !hasPermission(c.var.user!.role, 'pos.void')) return c.json(denied, 403)
-  if (saleId && !(await findSale(c, saleId))) return c.notFound()
+  if (saleId && !(await findSale(c, saleId, true))) return c.notFound()
   const operation = action === 'create' ? createOperation : voidOperation
   const terminal = await closeOperation(c, operation, clientRef, saleId ?? null, accessGuard(c, businessDay(c.var.tenant!), false, action === 'create'))
   if (terminal.state === 'conflict') return c.json(conflict, 409)
   if (terminal.state === 'committed') {
-    const found = await findSale(c, terminal.id)
+    const found = await findSale(c, terminal.id, true)
     return found ? c.json(found) : c.notFound()
   }
   return c.json({ sale: null, cancelled: true })
@@ -539,6 +559,16 @@ sales.post('/', limit, async c => {
           clientRef, day.day, user!.id, tenantId),
       db.prepare(`INSERT INTO operation_requests(tenant_id,operation,client_ref,actor_id,request_hash,result_id)
         VALUES(?,?,?,?,?,last_insert_rowid())`).bind(tenantId, createOperation, clientRef, user!.id, hash),
+      db.prepare(`INSERT INTO sale_receipts(
+          invoice_id,tenant_id,shop_name,logo,address,mobile,receipt_size,invoice_template,invoice_prefix,invoice_footer,
+          customer_name,customer_mobile,customer_address,previous_due,current_due)
+        SELECT o.result_id,t.id,t.shop_name,t.logo,t.address,t.mobile,t.receipt_size,t.invoice_template,t.invoice_prefix,t.invoice_footer,
+          p.name,p.mobile,p.address,p.due,CASE WHEN p.id IS NOT NULL THEN p.due+? ELSE NULL END
+        FROM operation_requests o
+        JOIN tenants t ON t.id=o.tenant_id
+        LEFT JOIN parties p ON p.tenant_id=o.tenant_id AND p.id=? AND p.type='customer'
+        WHERE o.tenant_id=? AND o.operation=? AND o.client_ref=?`)
+        .bind(computedDue, customerId, tenantId, createOperation, clientRef),
       ...(customerId !== null && computedDue > 0
         ? [db.prepare("UPDATE parties SET due=due+? WHERE tenant_id=? AND id=? AND type='customer'")
             .bind(computedDue, tenantId, customerId)]

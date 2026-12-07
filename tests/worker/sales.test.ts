@@ -308,3 +308,135 @@ test('supports custom item sales, mixed stocked+custom lines with apportioned di
   expect(mixedMoves.results).toEqual([{ variantId: 65, qty: -1000, valueDelta: -40 }])
   expect(await pool(65)).toEqual({ stock: 1000, value: 40 })
 })
+
+test('changes catalog version on same-second opposing stock moves and keeps salesman recovery valid after midnight', async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO product_variants(id,tenant_id,product_id,name,sale_price,stock,stock_value) VALUES(66,1,1,'OppA',200,2000,100),(67,1,1,'OppB',200,2000,100)"),
+    env.DB.prepare("INSERT INTO stock_movements(tenant_id,variant_id,type,qty,value_delta,biz_date,created_by) VALUES(1,66,'opening',2000,100,'2026-12-01',2),(1,67,'opening',2000,100,'2026-12-01',2)"),
+  ])
+  const beforeCat = await posReq('/catalog', owner)
+  const beforeData = await beforeCat.json<{ version: string }>()
+
+  // Opposing stock adjustments on two different variants in the exact same second (same count & aggregate sum)
+  await env.DB.batch([
+    env.DB.prepare('UPDATE product_variants SET stock=stock+1000, updated_at=unixepoch() WHERE tenant_id=1 AND id=66'),
+    env.DB.prepare('UPDATE product_variants SET stock=stock-1000, updated_at=unixepoch() WHERE tenant_id=1 AND id=67'),
+  ])
+
+  const afterSameSec = await posReq('/catalog?version=' + encodeURIComponent(beforeData.version), owner)
+  expect(afterSameSec.status).toBe(200)
+  const afterData = await afterSameSec.json<{ version: string; unchanged?: boolean; items?: unknown[] }>()
+  expect(afterData.unchanged).toBeUndefined()
+  expect(afterData.version).not.toBe(beforeData.version)
+  expect(Array.isArray(afterData.items)).toBe(true)
+
+  // Salesman commits a sale, then tenant day rolls over (yesterday's biz_date):
+  // ordinary GET /api/sales/:id is still 404 own-today, while actor-bound recovery & replay still return 200
+  const overnightRef = crypto.randomUUID()
+  const overnightPayload = {
+    clientRef: overnightRef,
+    lines: [{ variantId: null, name: 'Late Delivery', quantity: 1000, unitPrice: 500 }],
+    discount: 0,
+    paid: 500,
+    paymentMethod: 'cash' as const,
+    subtotal: 500,
+    total: 500,
+    due: 0,
+  }
+  const created = await saleReq('', 'POST', overnightPayload, sales)
+  expect(created.status).toBe(201)
+  const createdBody = await created.json<{ sale: { id: number } }>()
+
+  await env.DB.prepare("UPDATE invoices SET biz_date='2020-01-01' WHERE tenant_id=1 AND id=?")
+    .bind(createdBody.sale.id).run()
+
+  expect((await saleReq('/' + createdBody.sale.id, 'GET', undefined, sales)).status).toBe(404)
+
+  const getRecovery = await saleReq(`/recovery?action=create&clientRef=${overnightRef}`, 'GET', undefined, sales)
+  expect(getRecovery.status).toBe(200)
+  expect((await getRecovery.json<{ sale: { id: number } }>()).sale.id).toBe(createdBody.sale.id)
+
+  const postRecovery = await saleReq('/recovery', 'POST', { action: 'create', clientRef: overnightRef }, sales)
+  expect(postRecovery.status).toBe(200)
+  expect((await postRecovery.json<{ sale: { id: number } }>()).sale.id).toBe(createdBody.sale.id)
+
+  const replay = await saleReq('', 'POST', overnightPayload, sales)
+  expect(replay.status).toBe(200)
+  expect((await replay.json<{ sale: { id: number } }>()).sale.id).toBe(createdBody.sale.id)
+})
+
+test('snapshots receipt shop, customer, and due balances at sale time while keeping void status live', async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO parties(id,tenant_id,type,customer_category,name,mobile,address,due) VALUES(59,1,'customer','b2c','Nadia','01700000001','Old Lane',300)"),
+    env.DB.prepare("INSERT INTO due_transactions(tenant_id,party_id,direction,kind,amount,biz_date,created_by) VALUES(1,59,'in','opening',300,'2026-12-01',2)"),
+  ])
+
+  const saleRes = await saleReq('', 'POST', {
+    clientRef: crypto.randomUUID(),
+    customerId: 59,
+    lines: [{ variantId: null, name: 'Snapshot Service', quantity: 1000, unitPrice: 700 }],
+    discount: 0,
+    paid: 0,
+    paymentMethod: null,
+    subtotal: 700,
+    total: 700,
+    due: 700,
+  }, owner)
+  expect(saleRes.status, await saleRes.clone().text()).toBe(201)
+  const initial = await saleRes.json<{
+    sale: { id: number; status: string; customerName: string | null; customerMobile: string | null; customerAddress: string | null }
+    receipt: { shopName: string; invoicePrefix: string; receiptSize: string; invoiceTemplate: string; previousDue: number | null; currentDue: number | null }
+  }>()
+  expect(initial.receipt.previousDue).toBe(300)
+  expect(initial.receipt.currentDue).toBe(1000)
+  expect(initial.sale.customerName).toBe('Nadia')
+
+  // Mutate shop settings, invoice prefix, customer profile, and customer due AFTER sale issuance
+  expect((await exports.default.fetch(origin + '/api/settings', {
+    method: 'PATCH',
+    headers: { Cookie: owner, Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      shopName: 'Renamed Store',
+      invoicePrefix: 'NEW',
+      receiptSize: '58mm',
+      invoiceTemplate: 'compact',
+      invoiceFooter: 'Updated footer',
+    }),
+  })).status).toBe(200)
+
+  await env.DB.batch([
+    env.DB.prepare("UPDATE parties SET name='Nadia Begum', mobile='01999999999', address='New Avenue', due=800 WHERE tenant_id=1 AND id=59"),
+    env.DB.prepare("INSERT INTO due_transactions(tenant_id,party_id,direction,kind,amount,payment_method,biz_date,created_by) VALUES(1,59,'in','payment',200,'cash','2026-12-01',2)"),
+  ])
+
+  const reprintRes = await saleReq('/' + initial.sale.id, 'GET', undefined, owner)
+  expect(reprintRes.status).toBe(200)
+  const reprint = await reprintRes.json<typeof initial>()
+  expect(reprint.sale.customerName).toBe('Nadia')
+  expect(reprint.sale.customerMobile).toBe('01700000001')
+  expect(reprint.sale.customerAddress).toBe('Old Lane')
+  expect(reprint.receipt).toMatchObject({
+    shopName: initial.receipt.shopName,
+    invoicePrefix: initial.receipt.invoicePrefix,
+    receiptSize: initial.receipt.receiptSize,
+    invoiceTemplate: initial.receipt.invoiceTemplate,
+    previousDue: 300,
+    currentDue: 1000,
+  })
+
+  // Voiding the sale updates status/voidReason live even though receipt snapshot stays immutable
+  const voidRes = await saleReq(`/${initial.sale.id}/void`, 'POST', {
+    clientRef: crypto.randomUUID(),
+    reason: 'Returned item',
+  }, owner)
+  expect(voidRes.status, await voidRes.clone().text()).toBe(200)
+  const voided = await (await saleReq('/' + initial.sale.id, 'GET', undefined, owner)).json<{
+    sale: { status: string; voidReason: string | null }
+    receipt: { invoicePrefix: string; previousDue: number | null; currentDue: number | null }
+  }>()
+  expect(voided.sale.status).toBe('void')
+  expect(voided.sale.voidReason).toBe('Returned item')
+  expect(voided.receipt.invoicePrefix).toBe(initial.receipt.invoicePrefix)
+  expect(voided.receipt.previousDue).toBe(300)
+  expect(voided.receipt.currentDue).toBe(1000)
+})

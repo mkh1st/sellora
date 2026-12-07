@@ -468,7 +468,8 @@
         "2026-12-01T13:02:23Z — started",
         "2026-12-01T13:06:52Z — Implemented host-scoped login, me and logout, PBKDF2-SHA256, hashed rotating sessions with sliding expiry, normalized per-IP/login limit and role guard. Tests: 29/29 targeted workerd, 51/51 npm check, 8/8 Chromium (375x812 and 1280x800), build 5.03 kB JS and 2.43 kB CSS gzip. Security gate 1 host/session scope and cross-tenant denial tested; 2 public credential endpoints, authenticated me and fail-closed permission matrix; 3 Valibot before writes, denied credentials update only the rate-limit record; 4 no money or quantity operations; 5 session rotation/reset atomic with current account and tenant rechecked; 6 no business replay operations; 7 token digest, cookie isolation, expiry and logout verified; 8 salted PBKDF2, constant-time verification and normalized throttling; 9 projected DTOs and generic errors; 10 existing headers verified by neighbouring suite, no stored URL inputs. Direct denial verified on the intact Worker. Deliberate tenant-guard removal, production ingress and independent P0-S04 review remain unverified. Subscription grace stays at P0-S05.",
         "2026-12-01T15:29:42Z — REVIEW REQUESTED: Fresh verification of a070c8c: targeted auth/host/seed workerd 25/25, npm check 51/51, Chromium auth/journey 8/8 at mobile and desktop, build JS 5.03 kB and CSS 2.43 kB gzip. Local loopback permission required. CR-006 hardening and required review remain open; tenant guard mutation and production ingress were not verified.",
-        "REVIEW OPEN (2026-12-04): Checked session digest, host/role middleware and normalized login rate limiting. Auth POST middleware still permits missing Origin, CR-006 remains open and tenant guard mutation/runtime verification is outstanding."
+        "REVIEW OPEN (2026-12-04): Checked session digest, host/role middleware and normalized login rate limiting. Auth POST middleware still permits missing Origin, CR-006 remains open and tenant guard mutation/runtime verification is outstanding.",
+        "2026-12-04T02:07:32Z — REVIEW REQUESTED: P6 review carryover: auth POST still permits missing Origin and CR-006 remains open. Required auth review remains pending."
       ],
       "review_state": "pending"
     },
@@ -1329,9 +1330,11 @@
       "completed_at": "2026-12-04T01:27:17Z",
       "notes": [
         "2026-12-04T01:13:48Z — started",
-        "2026-12-04T01:27:17Z — Implemented GET /api/pos/catalog (versioned, omits unitCost for salesman), POST /api/sales + GET/POST /api/sales/recovery + GET /api/sales/:id (atomic D1 batch, weighted-average COGS split, tampered client totals -> 422, stale price -> 409, due without customer -> 400, price override audit, sequential invoice_no, durable replay), and POS UI (/pos + cart.ts localStorage persistence, 5-tap 3-item cash sale on 375px, desktop 2-column, undo toast, Pay sheet with NumberPad and customer due). Tests: tests/worker/sales.test.ts (3/3), npm run check (25 files, 128/128), Chromium pos.spec.ts (4/4 at 375x812 and 1280x800), tsc and vite build (17.09 kB index + 7.89 kB pos JS gz, 4.12 + 0.88 kB CSS gz). Security gate 1-10 verified. Android emulator not run."
+        "2026-12-04T01:27:17Z — Implemented GET /api/pos/catalog (versioned, omits unitCost for salesman), POST /api/sales + GET/POST /api/sales/recovery + GET /api/sales/:id (atomic D1 batch, weighted-average COGS split, tampered client totals -> 422, stale price -> 409, due without customer -> 400, price override audit, sequential invoice_no, durable replay), and POS UI (/pos + cart.ts localStorage persistence, 5-tap 3-item cash sale on 375px, desktop 2-column, undo toast, Pay sheet with NumberPad and customer due). Tests: tests/worker/sales.test.ts (3/3), npm run check (25 files, 128/128), Chromium pos.spec.ts (4/4 at 375x812 and 1280x800), tsc and vite build (17.09 kB index + 7.89 kB pos JS gz, 4.12 + 0.88 kB CSS gz). Security gate 1-10 verified. Android emulator not run.",
+        "2026-12-04T02:07:31Z — REVIEW REQUESTED: 61cf896: checkout recovery hides committed salesman sales after the tenant day rolls over. Aggregate catalog version can miss same-second stock changes and has no bounded refresh. Stock and role guards inspected; Workerd and Chromium passed. See root review_report.md.",
+        "2026-12-07T19:12:17Z — REVIEW FIXED: Fixed overnight salesman recovery (unbounded actor-bound replay/recovery while keeping ordinary reads own-today), added monotonic catalog_revisions triggers + cost-role version token in GET /api/pos/catalog, bounded 30s refresh, and role/session cache clear in store.ts/pos. Check 135/135, serial 135/135, Chromium 10/10, build 17.17 kB JS / 4.17 kB CSS gz."
       ],
-      "review_state": "pending"
+      "review_state": "fixed"
     },
     {
       "id": "P6-S02",
@@ -1380,9 +1383,11 @@
       "completed_at": "2026-12-04T01:44:18Z",
       "notes": [
         "2026-12-04T01:42:26Z — started",
-        "2026-12-04T01:44:18Z — Implemented custom item lines (variantId null, cost_amount NULL, zero stock_movements) and POS Quick add product sheet (gated by catalog.manage, calls POST /api/products, refreshes /api/pos/catalog, adds Default variant to cart). Tests: tsc --noEmit, tests/worker/sales.test.ts (4/4), Chromium tests/e2e/pos.spec.ts (6/6 at 375x812 and 1280x800). Security gate 1-10 verified."
+        "2026-12-04T01:44:18Z — Implemented custom item lines (variantId null, cost_amount NULL, zero stock_movements) and POS Quick add product sheet (gated by catalog.manage, calls POST /api/products, refreshes /api/pos/catalog, adds Default variant to cart). Tests: tsc --noEmit, tests/worker/sales.test.ts (4/4), Chromium tests/e2e/pos.spec.ts (6/6 at 375x812 and 1280x800). Security gate 1-10 verified.",
+        "2026-12-04T02:07:32Z — REVIEW REQUESTED: df16be1: POS quick-add product loses its create reference on reload and can rotate it after an uncertain response. Use existing product creation recovery before another create. Custom line and permission checks passed. See root review_report.md.",
+        "2026-12-07T19:12:17Z — REVIEW FIXED: Added persistent quick-add localStorage intent + navigator.locks + GET/POST /api/products/creation recovery without rotating clientRef across edits or reloads. Verified in Chromium pos.spec.ts (lost POST /api/products response, edit, reload, single-product recovery) and Workerd 135/135."
       ],
-      "review_state": "pending"
+      "review_state": "fixed"
     },
     {
       "id": "P6-S03",
@@ -1430,9 +1435,11 @@
       "completed_at": "2026-12-04T01:45:31Z",
       "notes": [
         "2026-12-04T01:44:36Z — started",
-        "2026-12-04T01:45:31Z — Implemented /print/:id route with classic, compact (no logo, >=11.5px thermal-safe font), and detailed (customer address + previous/current due) templates across 58mm, 80mm, and A4 paper sizes using CSP-safe named @page rules and @media print chrome hiding. Tests: tsc --noEmit, Chromium tests/e2e/print.spec.ts (2/2 at 375x812 and 1280x800). Security gate 1-10 verified (JSX escaping, validated logo, tenant/salesman-scoped GET /api/sales/:id). Android emulator print preview not run."
+        "2026-12-04T01:45:31Z — Implemented /print/:id route with classic, compact (no logo, >=11.5px thermal-safe font), and detailed (customer address + previous/current due) templates across 58mm, 80mm, and A4 paper sizes using CSP-safe named @page rules and @media print chrome hiding. Tests: tsc --noEmit, Chromium tests/e2e/print.spec.ts (2/2 at 375x812 and 1280x800). Security gate 1-10 verified (JSX escaping, validated logo, tenant/salesman-scoped GET /api/sales/:id). Android emulator print preview not run.",
+        "2026-12-04T02:07:32Z — REVIEW REQUESTED: 5172e16: Chromium drops both thermal page sizes. Reprint uses live invoice prefix and customer/shop data and recalculates due from the current balance. CR-009 remains open. See root review_report.md.",
+        "2026-12-07T19:12:17Z — REVIEW FIXED: Added sale_receipts snapshot table atomically capturing shop profile, prefix, settings, customer details, and previous/current due in POST /api/sales while keeping void status live; fixed @page thermal rules to 58mm 297mm / 80mm 297mm and html[data-receipt-size] binding; verified CSSOM + PDF MediaBox dimensions and reprint immutability in Chromium print.spec.ts and Workerd sales/void tests."
       ],
-      "review_state": "pending"
+      "review_state": "fixed"
     },
     {
       "id": "P6-S04",
@@ -1484,9 +1491,10 @@
       "completed_at": "2026-12-04T01:50:28Z",
       "notes": [
         "2026-12-04T01:47:06Z — started",
-        "2026-12-04T01:50:28Z — Implemented GET /api/sales (date, party, q, cursor pagination, salesman own-today restriction), POST /api/sales/:id/void (pos.void guard, unpaid/unallocated eligibility check, latest-movement + known-valuation stock reversal via undoSaleStock, custom-line skip, customer due reversal, operation_requests replay/cancellation, audit_logs), and /sales UI with list/detail/reprint/void recovery. Mutation-checked pos.void (RED 404 vs 403 -> restored). Tests: void.test.ts (4/4), parallel npm run check (26 files, 133/133), serial vitest --no-file-parallelism (26 files, 133/133), Chromium pos+print+sales (10/10 at 375x812 and 1280x800), tsc and vite build (17.11 kB index JS / 4.17 kB CSS gz). Security gate 1-10 verified. Android emulator not run."
+        "2026-12-04T01:50:28Z — Implemented GET /api/sales (date, party, q, cursor pagination, salesman own-today restriction), POST /api/sales/:id/void (pos.void guard, unpaid/unallocated eligibility check, latest-movement + known-valuation stock reversal via undoSaleStock, custom-line skip, customer due reversal, operation_requests replay/cancellation, audit_logs), and /sales UI with list/detail/reprint/void recovery. Mutation-checked pos.void (RED 404 vs 403 -> restored). Tests: void.test.ts (4/4), parallel npm run check (26 files, 133/133), serial vitest --no-file-parallelism (26 files, 133/133), Chromium pos+print+sales (10/10 at 375x812 and 1280x800), tsc and vite build (17.11 kB index JS / 4.17 kB CSS gz). Security gate 1-10 verified. Android emulator not run.",
+        "2026-12-04T02:07:30Z — REVIEW PASSED: Reviewed 4b198bd. Verified own-today list restriction, permission and tenant denial, paid and allocated invoice refusals, latest-movement and known-valuation guards, custom-line skips, atomic due and stock reversal, audit and replay. Workerd void 4/4, Chromium sales 2/2, full parallel and serial Workerd 133/133 each. Void-role and own-day mutations detected. Receipt snapshot defect tracked under P6-S03."
       ],
-      "review_state": "pending"
+      "review_state": "passed"
     },
     {
       "id": "P7-S01",
@@ -1823,6 +1831,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-04T01:50:28Z",
+  "last_saved": "2026-12-07T19:12:17Z",
   "last_full_progress_save": "2026-12-04T01:50:28Z"
 }

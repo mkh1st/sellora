@@ -1,3 +1,4 @@
+import { request as httpRequest } from 'node:http'
 import { expect, test, type Page } from '@playwright/test'
 
 async function openPos(page: Page, login = 'owner@example.test') {
@@ -187,4 +188,58 @@ test('adds a custom item and sells it, and quick-add product is owner-only and a
     await expect(page.locator('.pos-desktop-cart')).toContainText(productName)
     await expect(page.locator('.pos-desktop-cart')).toContainText('৳35.00')
   }
+
+  // Simulate lost response on Quick-add product creation -> edit/reload keeps clientRef -> recovery adds original without duplicate
+  const recoveryName = 'Recovered-' + crypto.randomUUID().slice(0, 6)
+  let failOnce = true
+  await page.route('**/api/products', async route => {
+    if (failOnce && route.request().method() === 'POST') {
+      failOnce = false
+      const url = new URL(route.request().url())
+      const headers = await route.request().allHeaders()
+      const body = route.request().postDataBuffer() ?? Buffer.alloc(0)
+      const status = await new Promise<number>((resolve, reject) => {
+        const req = httpRequest({
+          host: '127.0.0.1',
+          port: Number(url.port || 80),
+          path: url.pathname + url.search,
+          method: 'POST',
+          headers: { ...headers, host: url.host, 'content-length': String(body.length) },
+        }, res => {
+          res.resume()
+          res.on('end', () => resolve(res.statusCode ?? 0))
+        })
+        req.on('error', reject)
+        req.end(body)
+      })
+      expect(status).toBe(201)
+      await route.abort('failed')
+      return
+    }
+    await route.continue()
+  })
+
+  await page.getByRole('button', { name: 'Quick add product', exact: true }).click()
+  const quickDialog2 = page.getByRole('dialog', { name: 'Quick add product' })
+  await quickDialog2.getByLabel('Product name', { exact: true }).fill(recoveryName)
+  await quickDialog2.getByLabel('Sale price (৳)', { exact: true }).fill('42')
+  await quickDialog2.getByRole('button', { name: 'Save & add to cart', exact: true }).click()
+
+  await expect(quickDialog2.getByRole('button', { name: 'Check pending product', exact: true })).toBeVisible()
+  // Editing after failure must NOT rotate clientRef or unlock a second product creation
+  await quickDialog2.getByLabel('Product name', { exact: true }).fill(recoveryName + '-edited')
+  await expect(quickDialog2.getByRole('button', { name: 'Save & add to cart', exact: true })).toBeDisabled()
+  await expect(quickDialog2.getByRole('button', { name: 'Check pending product', exact: true })).toBeVisible()
+
+  // Reload POS: pending quick-add persists across reload and recovers via /api/products/creation without duplicate
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Check pending product', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Check pending product', exact: true }).click()
+  await expect(page.locator('.pos-tile', { hasText: recoveryName })).toBeVisible()
+
+  const listAfterRecover = await page.evaluate(async name => {
+    const res = await fetch('/api/products?q=' + encodeURIComponent(name))
+    return res.json() as Promise<{ products: { id: number; name: string }[] }>
+  }, recoveryName)
+  expect(listAfterRecover.products.filter(p => p.name === recoveryName)).toHaveLength(1)
 })

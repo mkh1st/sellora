@@ -65,3 +65,57 @@ Resolved all stock review findings and completed runtime verification across Wor
 - **P5-S02 (Stock adjustments):** Fixed retry persistence (`localStorage` + `navigator.locks` + `GET/POST /api/stock/adjust/recovery` + `operation_cancellations` guard so `clientRef` survives reload and never rotates while pending) and moved `Sheet` dialogs outside `<form class="product-layout">` in `src/client/pages/products/form.tsx` (with `stopPropagation()` on `submit`). `tests/worker/stock.test.ts` passed 6/6, `stock.adjust` guard mutation-checked (RED on 409 vs 403 -> restored).
 - **P5-S03 (Low-stock & reorder):** Enforced the 30-item reorder cap without silent truncation in `src/client/pages/stock/low.tsx` and `src/client/pages/purchases/entry.tsx`, added `page` pagination (`LIMIT 51 OFFSET`) to `GET /api/stock/low` + `Load more` UI, and omitted `purchasePrice` from salesman low-stock responses.
 - **Full verification:** `npm run check` (`tsc --noEmit` + parallel Vitest) passed 24/24 files (125/125 tests); serial `npx vitest run --no-file-parallelism` passed 24/24 files (125/125 tests); Chromium `tests/e2e/stock.spec.ts` + `tests/e2e/purchases.spec.ts` passed 12/12 at 375×812 and 1280×800; `npm run build` passed (`17.07 kB` JS gz, `4.12 kB` CSS gz). Android emulator was not run. `P0-S04` required review remains open.
+
+## 2026-12-04 — Phase P6 independent review
+
+Reviewed commits 61cf896, df16be1, 5172e16 and 4b198bd against plan §§5–10, the Sellora skill and CR-006/008/009.
+
+### P6-S01 — POS checkout (required, changes requested)
+
+- **P1 — Recovery can hide a committed sale after midnight.** Both sale replay and recovery look up the committed invoice with the salesman own-today detail predicate (sales.ts:113, 155, 200). If a response is lost before the tenant day ends, the same salesman can receive 404 when checking the committed operation the next day. Resolve an actor-bound operation to its terminal result independently of the sales history window. Keep ordinary invoice reads own-today.
+- **P2 — Catalog version can miss a stock change.** The token uses counts, aggregate stock and second-resolution timestamps (pos.ts:20). Opposing adjustments on different variants in the same second can leave that token unchanged. The mounted POS also has no bounded refresh interval (pos/index.tsx:109). Use a monotonic revision or bounded refresh. Clear any cost-bearing in-memory cache when verified role or session changes.
+- Catalog permission and cost omission, exact server arithmetic, 33/34/33 COGS, discount apportionment, stale price, due validation, override audit, numbering and replay were checked. The tampered-total test verifies 422, unchanged stock pool and unchanged counter. The negative-stock setting is rechecked in the D1 batch. The suite exercises oversell denial, but it does not force a setting change between the read and the batch. The current override permission is granted to all POS roles, so a role that can sell but cannot override is not exercised.
+- Chromium completed a three-item cash sale in five workflow taps at 375×812, with cart reload survival. The stored cart has sale prices and no structured customer or cost fields. It retains free-text notes. Receipt-result recovery stores only the operation reference and a fingerprint.
+
+### P6-S02 — Custom sale and product quick-add (recommended, changes requested)
+
+- **P1 — Quick-add can repeat a committed product creation.** Its reference only lives in the sheet and rotates on edits after any failure (pos/index.tsx:664). A lost response followed by a correction or reload can create a second product. Use the existing product creation recovery and keep the same reference until the outcome is known.
+- Custom lines use NULL variant and cost, skip stock writes and hash both name and unitName. Workerd exercised custom and mixed sales. Chromium exercised custom checkout and manager/owner quick-add behavior, including catalog refresh and the Default variant handoff. The server also gates product creation with catalog.manage.
+
+### P6-S03 — Receipts (recommended, changes requested)
+
+- **P1 — Reprints change when source records change.** Sale detail reads live shop settings and customer fields and derives previousDue from the current balance (sales.ts:120–150). A later payment, profile edit or invoice-prefix change alters a historical receipt. Persist issued receipt data and due before/after in the sale transaction. Keep the void status current.
+- **P2 — Thermal paper dimensions are ignored.** Chromium CSSOM returns an empty size for both named thermal rules (print.css:5–13), and a4 for the A4 rule. The existing browser tests check template attributes, print media visibility and the print button, so they do not catch the discarded declarations. Use valid page-size declarations, with printer media settings where needed, and assert the dimensions.
+- Compact omits the logo, detailed displays due before/after and the void stamp renders. The UI uses JSX interpolation and validates the logo. Sale detail is tenant-scoped and limited to own-today for salesmen, with cost fields stripped. Physical printers, Android and stable receipt snapshots were not verified.
+
+### P6-S04 — Sales history and void (required, passed)
+
+- Own-today sales list, salesman denial and cross-tenant refusal checked. Void rechecks unpaid/unallocated status, unchanged pool and latest movement inside the batch. Unknown valuation blocks reversal. Custom lines need no stock reversal. The same batch posts opposing movements, updates customer due, stores the operation result and records a sale.void audit. Workerd void 4/4 and Chromium sales 2/2 passed. The receipt snapshot defect is tracked under P6-S03.
+
+### Gate and verification
+
+- Gate 1–2 and 9–10 reviewed through scoped queries, explicit role and field checks, generic errors, existing headers, validated logos and escaped JSX. Gate 3–6 reviewed through bounded schemas, server totals, transaction-time guards and replay. Full DB byte comparison was not performed. Void-role, sales write-origin, catalog cost projection and sales list own-day mutations each triggered their expected assertion in a disposable copy. The copied files were restored and the working source was untouched.
+- Gate 7–8 inherit auth. P0-S04 remains required and CR-006 remains open, including missing-Origin auth writes. P0-S01 and P3-S03 were listed in the queue and were outside the P6 review.
+- npm run check passed TypeScript and 133/133 Workerd tests across 26 files. Serial Vitest passed 133/133 across 26 files. Playwright pos, print and sales passed 10/10 at 375×812 and 1280×800. Build passed with 17.11 kB entry JS, 9.28 kB POS JS and 4.17 kB CSS gzip. Tests used disposable local databases with loopback access after sandbox-only attempts failed at runtime startup.
+- Ledger outcome: P6-S04 passed. P0-S04 and P6-S01 remain required and pending, so 2 of 3 required slots are occupied. P6-S02 and P6-S03 remain recommended and pending. P8-S01 was not started.
+- Verification clarification for P6-S02: Chromium exercised quick-add as the owner and confirmed it is hidden for a salesman. Manager eligibility was checked in the role matrix and server guard.
+
+
+## 2026-12-08 — Phase P6 review fixes verified
+
+Fixed all open Phase P6 findings across `P6-S01`, `P6-S02`, and `P6-S03`:
+
+- **P6-S01 (POS checkout & catalog sync):**
+  - Updated `findSale(c, id, recovery)` in `src/worker/routes/sales.ts` so actor-bound replay and recovery (`replayResponse`, `POST /api/sales/recovery`) resolve committed sales across tenant day rollovers without applying the salesman own-today filter, while ordinary `GET /api/sales` and `GET /api/sales/:id` remain own-today for salesmen.
+  - Added migration `migrations/0005_catalog_revision_and_receipts.sql` with trigger-maintained `catalog_revisions` (`products`, `product_variants`, `catalog_items`, `tenants.allow_negative_stock`) and included `cost.view` eligibility in `GET /api/pos/catalog` `version` (`src/worker/routes/pos.ts`), catching same-second opposing stock changes.
+  - Moved POS catalog cache to `posCatalog` in `src/client/lib/store.ts` keyed by `tenantId:id:role` and cleared synchronously on session/role changes or logout, plus added a bounded `30s` visible-tab refresh interval in `src/client/pages/pos/index.tsx`.
+- **P6-S02 (Custom sale & product quick-add):**
+  - Replaced ephemeral sheet `clientRef` rotation with persistent `localStorage` intent (`sellora:quick-product:<tenant>:<user>`), `navigator.locks.request`, and recovery against existing `GET/POST /api/products/creation` endpoints in `src/client/pages/pos/index.tsx`. Recovery persists across reloads and edits without creating duplicate products.
+- **P6-S03 (Receipts & thermal page dimensions):**
+  - Added `sale_receipts` table in `migrations/0005_catalog_revision_and_receipts.sql` and atomic snapshot insertion inside `POST /api/sales` (`src/worker/routes/sales.ts`), persisting issued shop profile, settings, prefix, customer details, and `previous_due` / `current_due` before the balance update while keeping live `status` and `void_reason` from `invoices`.
+  - Updated `src/client/pages/print/print.css` and `src/client/pages/print/index.tsx` to use valid two-length `@page` sizes (`58mm 297mm`, `80mm 297mm`, `A4`) bound cleanly via `html[data-receipt-size]` (`useLayoutEffect`, CSP-safe) and `.print-receipt[data-size]`.
+- **Verification after final edits:**
+  - `npm run check` (`tsc --noEmit` + parallel Vitest): **26/26 files, 135/135 tests passed** (including same-second opposing stock adjustments, overnight salesman recovery, receipt snapshot immutability + live void status, and updated `tests/worker/void.test.ts`).
+  - `npx vitest run --no-file-parallelism`: **26/26 files, 135/135 tests passed**.
+  - Chromium Playwright (`tests/e2e/pos.spec.ts`, `tests/e2e/print.spec.ts`, `tests/e2e/sales.spec.ts` at `375x812` mobile and `1280x800` desktop): **10/10 passed**, asserting quick-add lost-response recovery across reload/edits with zero duplicates, CSSOM `@page` sizes (`58mm 297mm`, `80mm 297mm`, `a4`), PDF `MediaBox` widths for `58mm`/`80mm`/`A4`, and historical reprint immutability.
+  - `npm run build`: **passed** (`index-BYsMspuf.js` `17.17 kB` gz, `pos-Do4bPEUn.js` `10.11 kB` gz, `print-DJldipIm.js` `2.69 kB` gz, `index-B8jPBLzt.css` `4.17 kB` gz). Android emulator was not run.

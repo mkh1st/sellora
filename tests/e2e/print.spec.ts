@@ -148,7 +148,39 @@ test('renders 80mm classic, 58mm compact, A4 detailed receipts and handles missi
   await expect(page.locator('html')).toHaveAttribute('data-printed', 'true')
   await expect(page.getByRole('link', { name: 'Back to POS', exact: true })).toHaveAttribute('href', '/pos')
 
-  // Verify @media print hides app chrome and keeps only the receipt visible
+  // Verify @media print hides app chrome, keeps receipt visible, and exposes valid CSS @page dimensions
+  const pageRuleSizes = await page.evaluate(() => {
+    const out: Record<string, string> = {}
+    for (const sheet of document.styleSheets) {
+      let rules: CSSRuleList
+      try { rules = sheet.cssRules } catch { continue }
+      for (const rule of rules) {
+        if (rule instanceof CSSPageRule) {
+          out[rule.selectorText] = rule.style.getPropertyValue('size')
+        }
+      }
+    }
+    return out
+  })
+  expect(pageRuleSizes['receipt-58mm']).toBe('58mm 297mm')
+  expect(pageRuleSizes['receipt-80mm']).toBe('80mm 297mm')
+  expect(pageRuleSizes['receipt-a4']).toBe('a4')
+
+  function pdfPageSizePt(buf: Buffer) {
+    const matches = [...buf.toString('latin1').matchAll(/\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/g)]
+    if (!matches.length) throw new Error('Missing PDF MediaBox')
+    const sizes = matches.map(m => ({ widthPt: Number(m[3]) - Number(m[1]), heightPt: Number(m[4]) - Number(m[2]) }))
+    if (sizes.some(s => Math.abs(s.widthPt - sizes[0].widthPt) > 1)) {
+      throw new Error('Inconsistent PDF MediaBox widths: ' + JSON.stringify(sizes))
+    }
+    return sizes[0]
+  }
+
+  const mmToPt = (mm: number) => mm * 72 / 25.4
+  const pdf80 = pdfPageSizePt(await page.pdf({ preferCSSPageSize: true }))
+  expect(pdf80.widthPt).toBeGreaterThan(mmToPt(78))
+  expect(pdf80.widthPt).toBeLessThan(mmToPt(82))
+
   await page.emulateMedia({ media: 'print' })
   await expect(page.locator('.top-bar')).toBeHidden()
   await expect(page.locator('.sidebar')).toBeHidden()
@@ -157,20 +189,40 @@ test('renders 80mm classic, 58mm compact, A4 detailed receipts and handles missi
   await expect(paper).toBeVisible()
   await page.emulateMedia({ media: 'screen' })
 
-  // 2. Update shop settings to 58mm + compact
-  const compactPatch = await page.evaluate(async () => (await fetch('/api/settings', {
+  // 2. Edit shop settings, customer info, and post due payment AFTER sale; reprint MUST stay immutable
+  const mutateShopStatus = await page.evaluate(async () => (await fetch('/api/settings', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ receiptSize: '58mm', invoiceTemplate: 'compact' }),
+    body: JSON.stringify({
+      shopName: 'Changed Name Later',
+      invoicePrefix: 'CHG',
+      receiptSize: '58mm',
+      invoiceTemplate: 'compact',
+      invoiceFooter: 'Different footer',
+    }),
   })).status)
-  expect(compactPatch).toBe(200)
+  expect(mutateShopStatus).toBe(200)
 
   await page.reload()
+  await expect(paper).toHaveAttribute('data-size', '80mm')
+  await expect(paper).toHaveAttribute('data-template', 'classic')
+  await expect(paper).toContainText('Crescent Traders')
+  await expect(paper).toContainText(`INV-${String(seeded.invoiceNo).padStart(6, '0')}`)
+  await expect(paper).not.toContainText('Changed Name Later')
+  await expect(paper).toContainText('৳50.00')
+  await expect(paper).toContainText('৳120.00')
+
+  // 3. Switch size & template interactively to 58mm + compact and verify layout + PDF page size
+  await page.getByLabel('Paper size').selectOption('58mm')
+  await page.getByLabel('Template').selectOption('compact')
   await expect(paper).toHaveAttribute('data-size', '58mm')
   await expect(paper).toHaveAttribute('data-template', 'compact')
   await expect(paper.getByRole('img', { name: 'Shop logo' })).toHaveCount(0)
   await expect(paper).toContainText('2 × Basmati Rice Premium')
   await expect(paper).toContainText('৳220.00')
+  const pdf58 = pdfPageSizePt(await page.pdf({ preferCSSPageSize: true }))
+  expect(pdf58.widthPt).toBeGreaterThan(mmToPt(56))
+  expect(pdf58.widthPt).toBeLessThan(mmToPt(60))
   const compactMetrics = await paper.evaluate(el => {
     const style = getComputedStyle(el)
     return {
@@ -184,15 +236,9 @@ test('renders 80mm classic, 58mm compact, A4 detailed receipts and handles missi
   expect(compactMetrics.fontSize).toBeGreaterThanOrEqual(11)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
-  // 3. Update shop settings to A4 + detailed
-  const detailedPatch = await page.evaluate(async () => (await fetch('/api/settings', {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ receiptSize: 'A4', invoiceTemplate: 'detailed' }),
-  })).status)
-  expect(detailedPatch).toBe(200)
-
-  await page.reload()
+  // 4. Switch size & template interactively to A4 + detailed and verify layout + PDF page size
+  await page.getByLabel('Paper size').selectOption('A4')
+  await page.getByLabel('Template').selectOption('detailed')
   await expect(paper).toHaveAttribute('data-size', 'A4')
   await expect(paper).toHaveAttribute('data-template', 'detailed')
   await expect(paper.getByRole('img', { name: 'Shop logo' })).toBeVisible()
@@ -204,6 +250,9 @@ test('renders 80mm classic, 58mm compact, A4 detailed receipts and handles missi
   await expect(paper).toContainText('Current due')
   await expect(paper).toContainText('৳120.00')
   await expect(paper).toContainText('Deliver by evening')
+  const pdfA4 = pdfPageSizePt(await page.pdf({ preferCSSPageSize: true }))
+  expect(pdfA4.widthPt).toBeGreaterThan(mmToPt(208))
+  expect(pdfA4.widthPt).toBeLessThan(mmToPt(212))
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
   // Restore shop settings to 80mm + classic

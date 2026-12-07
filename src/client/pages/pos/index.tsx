@@ -1,6 +1,7 @@
 import type { TargetedSubmitEvent } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { safeParse } from 'valibot'
+import { catalogReference } from '../../../shared/catalog'
 import type { CatalogItem } from '../../../shared/catalog'
 import type { Party } from '../../../shared/parties'
 import { newProduct, type Product } from '../../../shared/products'
@@ -11,15 +12,15 @@ import { Button, Empty, Field, Money, Sheet, Toast } from '../../components/ui'
 import { api, ApiError } from '../../lib/api'
 import { addToCart, cart, cartTotals, clearCart, loadCart, removeCartLine, restoreCartLine, setCartDiscount, setCartNote, updateCartLine, type CartLine } from '../../lib/cart'
 import { copy } from '../../lib/i18n'
-import { subscription, user, type SessionUser } from '../../lib/store'
+import { posCatalog, subscription, user, type PosCatalogCache, type SessionUser } from '../../lib/store'
 import { posCopy } from './copy'
 import './pos.css'
 
-type CatalogCache = { scope: string; version: string; allowNegativeStock: boolean; items: PosCatalogItem[] }
+type CatalogCache = PosCatalogCache
 type SaleIntent = { clientRef: string; hash: string }
+type QuickIntent = { clientRef: string; hash: string }
 type SaleOutcome = { sale: Sale | null; receipt?: SaleReceiptShop; cancelled?: boolean }
-
-let cachedCatalog: CatalogCache | null = null
+type QuickOutcome = { product: Product | null; cancelled?: boolean }
 
 function parseScaled(raw: string, decimals: number): number | null {
   const trimmed = raw.trim().replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
@@ -43,6 +44,19 @@ function readIntent(key: string): SaleIntent | null {
   return { clientRef: parsed.output.clientRef, hash }
 }
 
+function readQuickIntent(key: string): QuickIntent | null {
+  const stored = localStorage.getItem(key)
+  if (!stored) return null
+  const parsedValue: unknown = JSON.parse(stored)
+  if (!parsedValue || typeof parsedValue !== 'object') throw new Error('Invalid pending product record')
+  const { clientRef, hash } = parsedValue as { clientRef?: unknown; hash?: unknown }
+  const ref = safeParse(catalogReference, clientRef)
+  if (!ref.success || typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) {
+    throw new Error('Invalid pending product record')
+  }
+  return { clientRef: ref.output, hash }
+}
+
 async function hashSale(key: string, payload: unknown) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([key, payload])))
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('')
@@ -54,20 +68,27 @@ function formatInvoiceNo(prefix: string, no: number) {
 
 export default function Pos({ path: _path }: { path?: string }) {
   const actor = user.value
-  return actor ? <PosWorkspace key={`${actor.tenantId}:${actor.id}`} actor={actor} /> : null
+  return actor ? <PosWorkspace key={`${actor.tenantId}:${actor.id}:${actor.role}`} actor={actor} /> : null
 }
 
 function PosWorkspace({ actor }: { actor: SessionUser }) {
   const text = posCopy()
-  const scope = `${actor.tenantId}:${actor.id}`
-  const intentKey = `sellora:sale:${scope}`
-  const sameActor = () => user.value?.id === actor.id && user.value?.tenantId === actor.tenantId
+  const scope = `${actor.tenantId}:${actor.id}:${actor.role}`
+  const intentKey = `sellora:sale:${actor.tenantId}:${actor.id}`
+  const quickIntentKey = `sellora:quick-product:${actor.tenantId}:${actor.id}`
+  const sameActor = () => user.value?.id === actor.id && user.value?.tenantId === actor.tenantId && user.value?.role === actor.role
   const writable = subscription.value !== 'read-only' && subscription.value !== 'suspended'
   const canChangePrice = hasPermission(actor.role, 'pos.changePrice')
   const canManageCatalog = hasPermission(actor.role, 'catalog.manage')
   const showCost = hasPermission(actor.role, 'cost.view')
 
-  const [catalog, setCatalog] = useState<CatalogCache | null>(() => cachedCatalog?.scope === scope ? cachedCatalog : null)
+  const [catalog, setCatalog] = useState<CatalogCache | null>(() => {
+    if (posCatalog.value?.scope !== scope) {
+      posCatalog.value = null
+      return null
+    }
+    return posCatalog.value
+  })
   const [catalogError, setCatalogError] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [search, setSearch] = useState('')
@@ -82,6 +103,10 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
 
   const [pending, setPending] = useState<SaleIntent | null>(null)
   const [checked, setChecked] = useState(false)
+  const [quickPending, setQuickPending] = useState<QuickIntent | null>(null)
+  const [quickChecked, setQuickChecked] = useState(false)
+  const [quickBusy, setQuickBusy] = useState(false)
+  const [quickNotice, setQuickNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [receiptResult, setReceiptResult] = useState<{ sale: Sale; receipt: SaleReceiptShop; change: number } | null>(null)
@@ -89,6 +114,7 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
   const searchRef = useRef<HTMLInputElement>(null)
   const pressTimer = useRef<number | undefined>(undefined)
   const inFlight = useRef(false)
+  const quickInFlight = useRef(false)
 
   useEffect(() => {
     loadCart(actor.tenantId, actor.id)
@@ -100,21 +126,30 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
       try { setPending(readIntent(intentKey)); setChecked(false) }
       catch { setNotice(text.saleError) }
     }
+    function syncQuick() {
+      try { setQuickPending(readQuickIntent(quickIntentKey)); setQuickChecked(false) }
+      catch { setQuickNotice(text.quickAddError) }
+    }
     sync()
-    const onStorage = (e: StorageEvent) => { if (e.key === intentKey) sync() }
+    syncQuick()
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === intentKey) sync()
+      if (e.key === quickIntentKey) syncQuick()
+    }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [intentKey])
+  }, [intentKey, quickIntentKey])
 
   useEffect(() => {
     const controller = new AbortController()
     setCatalogError(false)
-    const ver = cachedCatalog?.scope === scope ? cachedCatalog.version : ''
+    const cached = posCatalog.value?.scope === scope ? posCatalog.value : null
+    const ver = cached ? cached.version : ''
     const url = '/pos/catalog' + (ver ? '?version=' + encodeURIComponent(ver) : '')
     void api<PosCatalogResponse>(url, { signal: controller.signal }).then(res => {
-      if (controller.signal.aborted) return
-      if (res.unchanged && cachedCatalog?.scope === scope) {
-        setCatalog(cachedCatalog)
+      if (controller.signal.aborted || !sameActor()) return
+      if (res.unchanged && posCatalog.value?.scope === scope) {
+        setCatalog(posCatalog.value)
       } else if (res.items) {
         const next: CatalogCache = {
           scope,
@@ -122,7 +157,7 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
           allowNegativeStock: Boolean(res.allowNegativeStock),
           items: res.items,
         }
-        cachedCatalog = next
+        posCatalog.value = next
         setCatalog(next)
       }
     }).catch(() => {
@@ -130,6 +165,13 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
     })
     return () => controller.abort()
   }, [scope, refresh])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') setRefresh(v => v + 1)
+    }, 30_000)
+    return () => window.clearInterval(timer)
+  }, [scope])
 
   const state = cart.value
   const totals = cartTotals(state)
@@ -189,6 +231,178 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
       setPending(readIntent(intentKey))
     })
     setChecked(false)
+  }
+
+  async function clearQuickIntent(intent: QuickIntent) {
+    if (!sameActor()) return
+    await navigator.locks.request(quickIntentKey, () => {
+      if (!sameActor()) return
+      if (readQuickIntent(quickIntentKey)?.clientRef === intent.clientRef) localStorage.removeItem(quickIntentKey)
+      setQuickPending(readQuickIntent(quickIntentKey))
+    })
+    setQuickChecked(false)
+  }
+
+  async function addCreatedProduct(product: Product, unitName?: string) {
+    let matchedUnitName = unitName ?? text.defaultUnit
+    try {
+      const fresh = await api<PosCatalogResponse>('/pos/catalog')
+      if (!sameActor()) return
+      if (fresh.items) {
+        const next: CatalogCache = {
+          scope,
+          version: fresh.version,
+          allowNegativeStock: Boolean(fresh.allowNegativeStock),
+          items: fresh.items,
+        }
+        posCatalog.value = next
+        setCatalog(next)
+        const createdVariant = product.variants.find(v => v.name === 'Default') ?? product.variants[0]
+        matchedUnitName = fresh.items.find(i => i.variantId === createdVariant?.id)?.unitName ?? matchedUnitName
+      }
+    } catch {
+      posCatalog.value = null
+      setRefresh(v => v + 1)
+    }
+    if (!sameActor()) return
+    const variant = product.variants.find(v => v.name === 'Default') ?? product.variants[0]
+    if (variant) {
+      addToCart({
+        variantId: variant.id,
+        name: product.name,
+        unitName: matchedUnitName,
+        unitPrice: variant.salePrice,
+        catalogPrice: variant.salePrice,
+        priceOverride: false,
+      })
+    }
+    setQuickAddOpen(false)
+    setQuickNotice('')
+  }
+
+  async function recoverQuickAdd(discard: boolean) {
+    if (!quickPending || (discard && !quickChecked) || quickInFlight.current) return
+    quickInFlight.current = true
+    setQuickBusy(true)
+    setQuickNotice('')
+    try {
+      const qStr = new URLSearchParams({ clientRef: quickPending.clientRef })
+      const outcome = await api<QuickOutcome>(
+        discard ? '/products/creation' : '/products/creation?' + qStr,
+        discard ? { method: 'POST', body: { clientRef: quickPending.clientRef } } : undefined,
+      )
+      if (!sameActor()) return
+      if (outcome.product) {
+        await clearQuickIntent(quickPending)
+        await addCreatedProduct(outcome.product)
+      } else if (outcome.cancelled) {
+        await clearQuickIntent(quickPending)
+        setQuickNotice(text.quickDiscarded)
+      } else {
+        setQuickChecked(true)
+        setQuickNotice(text.quickRetryNotice)
+      }
+    } catch {
+      if (sameActor()) setQuickNotice(text.quickAddError)
+    } finally {
+      quickInFlight.current = false
+      setQuickBusy(false)
+    }
+  }
+
+  async function submitQuickAdd(args: {
+    name: string
+    salePrice: number
+    saleUnitId: number
+    purchasePrice: number | null
+    openingStock: number
+    unitName: string
+  }) {
+    if (!writable || !canManageCatalog || quickInFlight.current) return
+    const details = {
+      name: args.name,
+      saleUnitId: args.saleUnitId,
+      unitRate: 1000,
+      ...(args.purchasePrice !== null ? { purchasePrice: args.purchasePrice } : {}),
+      variants: [{
+        salePrice: args.salePrice,
+        ...(args.openingStock > 0 ? { openingStock: args.openingStock } : {}),
+      }],
+    }
+    const check = safeParse(newProduct, { ...details, clientRef: '00000000-0000-4000-8000-000000000000' })
+    if (!check.success) {
+      setQuickNotice(text.quickAddInvalid)
+      return
+    }
+    quickInFlight.current = true
+    setQuickBusy(true)
+    setQuickNotice('')
+    let intent: QuickIntent | null = null
+    try {
+      const hash = await hashSale(quickIntentKey, details)
+      intent = await navigator.locks.request(quickIntentKey, () => {
+        if (!sameActor()) return null
+        const existing = readQuickIntent(quickIntentKey)
+        setQuickPending(existing)
+        if (existing) return quickChecked && existing.hash === hash ? existing : null
+        const next = { clientRef: crypto.randomUUID(), hash }
+        localStorage.setItem(quickIntentKey, JSON.stringify(next))
+        setQuickPending(next)
+        return next
+      })
+    } catch {
+      quickInFlight.current = false
+      setQuickBusy(false)
+      setQuickNotice(text.quickAddError)
+      return
+    }
+    if (!sameActor()) { quickInFlight.current = false; setQuickBusy(false); return }
+    if (!intent) {
+      quickInFlight.current = false
+      setQuickBusy(false)
+      setQuickNotice(quickChecked ? text.quickMismatch : text.quickPendingNotice)
+      return
+    }
+    const parsed = safeParse(newProduct, { ...details, clientRef: intent.clientRef })
+    if (!parsed.success) {
+      quickInFlight.current = false
+      setQuickBusy(false)
+      setQuickNotice(text.quickAddInvalid)
+      return
+    }
+    try {
+      const res = await api<{ product: Product }>('/products', {
+        method: 'POST',
+        body: parsed.output,
+      })
+      if (!sameActor()) return
+      await clearQuickIntent(intent)
+      await addCreatedProduct(res.product, args.unitName)
+    } catch (cause) {
+      if (!sameActor()) return
+      if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) {
+        const closed = await api<QuickOutcome>('/products/creation', {
+          method: 'POST',
+          body: { clientRef: intent.clientRef },
+        }).catch(() => null)
+        if (!sameActor()) return
+        if (closed?.product) {
+          await clearQuickIntent(intent)
+          await addCreatedProduct(closed.product, args.unitName)
+          return
+        }
+        if (closed?.cancelled) {
+          await clearQuickIntent(intent)
+          setQuickNotice(text.quickAddError)
+          return
+        }
+      }
+      setQuickChecked(false)
+      setQuickNotice(text.quickPendingNotice)
+    } finally {
+      quickInFlight.current = false
+      setQuickBusy(false)
+    }
   }
 
   async function recoverPending(discard: boolean) {
@@ -351,8 +565,16 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
 
       <div class="pos-quick-actions">
         <Button onClick={() => setCustomOpen(true)}>{text.customItem}</Button>
-        {canManageCatalog && <Button onClick={() => setQuickAddOpen(true)} disabled={!writable}>{text.quickAddProduct}</Button>}
+        {canManageCatalog && <Button onClick={() => { setQuickNotice(''); setQuickAddOpen(true) }} disabled={!writable}>{text.quickAddProduct}</Button>}
       </div>
+
+      {quickPending && canManageCatalog && <div class="pos-stack">
+        <p role="alert">{quickChecked ? text.quickRetryNotice : text.quickPendingNotice}</p>
+        <div class="pos-quick-actions">
+          <Button disabled={quickBusy} onClick={() => void recoverQuickAdd(false)}>{text.checkQuickPending}</Button>
+          {quickChecked && <Button disabled={quickBusy} onClick={() => void recoverQuickAdd(true)}>{text.cancelQuickPending}</Button>}
+        </div>
+      </div>}
 
       {categories.length > 0 && <div class="pos-categories" role="tablist">
         <Button class={categoryId === null ? 'primary' : undefined} onClick={() => setCategoryId(null)}>{text.all}</Button>
@@ -439,42 +661,14 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
 
     {quickAddOpen && canManageCatalog && <QuickAddProductSheet
       showCost={showCost}
+      pending={quickPending}
+      checked={quickChecked}
+      busy={quickBusy}
+      notice={quickNotice}
+      onCheck={() => void recoverQuickAdd(false)}
+      onCancelPending={() => void recoverQuickAdd(true)}
       onClose={() => setQuickAddOpen(false)}
-      onCreated={async (product, unitName) => {
-        let matchedUnitName = unitName
-        try {
-          const fresh = await api<PosCatalogResponse>('/pos/catalog')
-          if (!sameActor()) return
-          if (fresh.items) {
-            const next: CatalogCache = {
-              scope,
-              version: fresh.version,
-              allowNegativeStock: Boolean(fresh.allowNegativeStock),
-              items: fresh.items,
-            }
-            cachedCatalog = next
-            setCatalog(next)
-            const createdVariant = product.variants.find(v => v.name === 'Default') ?? product.variants[0]
-            matchedUnitName = fresh.items.find(i => i.variantId === createdVariant?.id)?.unitName ?? unitName
-          }
-        } catch {
-          cachedCatalog = null
-          setRefresh(v => v + 1)
-        }
-        if (!sameActor()) return
-        const variant = product.variants.find(v => v.name === 'Default') ?? product.variants[0]
-        if (variant) {
-          addToCart({
-            variantId: variant.id,
-            name: product.name,
-            unitName: matchedUnitName,
-            unitPrice: variant.salePrice,
-            catalogPrice: variant.salePrice,
-            priceOverride: false,
-          })
-        }
-        setQuickAddOpen(false)
-      }} />}
+      onSubmit={args => void submitQuickAdd(args)} />}
 
     {payOpen && <PaySheet
       subtotal={totals.subtotal}
@@ -647,10 +841,23 @@ function CustomItemSheet({ onClose, onAdd }: {
   </Sheet>
 }
 
-function QuickAddProductSheet({ showCost, onClose, onCreated }: {
+function QuickAddProductSheet({ showCost, pending, checked, busy, notice, onCheck, onCancelPending, onClose, onSubmit }: {
   showCost: boolean
+  pending: QuickIntent | null
+  checked: boolean
+  busy: boolean
+  notice: string
+  onCheck: () => void
+  onCancelPending: () => void
   onClose: () => void
-  onCreated: (product: Product, unitName: string) => Promise<void>
+  onSubmit: (args: {
+    name: string
+    salePrice: number
+    saleUnitId: number
+    purchasePrice: number | null
+    openingStock: number
+    unitName: string
+  }) => void
 }) {
   const text = posCopy()
   const [units, setUnits] = useState<CatalogItem[] | null>(null)
@@ -659,10 +866,7 @@ function QuickAddProductSheet({ showCost, onClose, onCreated }: {
   const [saleUnitId, setSaleUnitId] = useState(0)
   const [purchasePriceText, setPurchasePriceText] = useState('')
   const [openingStockText, setOpeningStockText] = useState('')
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [clientRef, setClientRef] = useState(() => crypto.randomUUID())
-  const dirtyAfterFailure = useRef(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -684,81 +888,62 @@ function QuickAddProductSheet({ showCost, onClose, onCreated }: {
     return () => controller.abort()
   }, [])
 
-  function markEdited() {
-    setError('')
-    if (dirtyAfterFailure.current) {
-      dirtyAfterFailure.current = false
-      setClientRef(crypto.randomUUID())
-    }
-  }
-
-  async function submit(event: TargetedSubmitEvent<HTMLFormElement>) {
+  function submit(event: TargetedSubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || !units) return
     const salePrice = parseScaled(salePriceText, 2)
     const purchasePrice = showCost && purchasePriceText.trim() ? parseScaled(purchasePriceText, 2) : null
     const openingStock = openingStockText.trim() ? parseScaled(openingStockText, 3) : 0
-    if ((showCost && purchasePriceText.trim() && purchasePrice === null)
+    if (!name.trim() || !saleUnitId || !salePrice || salePrice <= 0
+      || (showCost && purchasePriceText.trim() && purchasePrice === null)
       || (openingStockText.trim() && openingStock === null)) {
       setError(text.quickAddInvalid)
       return
     }
-    const payload = {
-      clientRef,
-      name: name.trim(),
-      saleUnitId,
-      unitRate: 1000,
-      ...(purchasePrice !== null ? { purchasePrice } : {}),
-      variants: [{
-        salePrice: salePrice ?? 0,
-        ...(openingStock && openingStock > 0 ? { openingStock } : {}),
-      }],
-    }
-    const parsed = safeParse(newProduct, payload)
-    if (!parsed.success) {
-      setError(text.quickAddInvalid)
-      return
-    }
-    setBusy(true)
+    const unitName = units.find(u => u.id === saleUnitId)?.name ?? text.defaultUnit
     setError('')
-    try {
-      const res = await api<{ product: Product }>('/products', {
-        method: 'POST',
-        body: parsed.output,
-      })
-      const unitName = units.find(u => u.id === saleUnitId)?.name ?? text.defaultUnit
-      await onCreated(res.product, unitName)
-    } catch {
-      dirtyAfterFailure.current = true
-      setError(text.quickAddError)
-    } finally {
-      setBusy(false)
-    }
+    onSubmit({
+      name: name.trim(),
+      salePrice,
+      saleUnitId,
+      purchasePrice,
+      openingStock: openingStock ?? 0,
+      unitName,
+    })
   }
 
+  const alertMessage = error || notice
+
   return <Sheet title={text.quickAddTitle} open onClose={onClose} busy={busy}>
-    <form class="pos-stack" onSubmit={event => void submit(event)}>
+    <form class="pos-stack" onSubmit={submit}>
+      {pending && <div class="pos-stack">
+        <p role="alert">{checked ? text.quickRetryNotice : text.quickPendingNotice}</p>
+        <div class="sheet-actions">
+          <Button disabled={busy} onClick={onCheck}>{text.checkQuickPending}</Button>
+          {checked && <Button disabled={busy} onClick={onCancelPending}>{text.cancelQuickPending}</Button>}
+        </div>
+      </div>}
       <Field label={text.productName} value={name} maxLength={120} required disabled={busy}
-        onInput={e => { setName(e.currentTarget.value); markEdited() }} />
+        onInput={e => { setName(e.currentTarget.value); setError('') }} />
       <Field label={text.salePrice} type="text" inputMode="decimal" value={salePriceText} required disabled={busy}
-        onInput={e => { setSalePriceText(e.currentTarget.value); markEdited() }} />
+        onInput={e => { setSalePriceText(e.currentTarget.value); setError('') }} />
       <label class="field">
         <span>{text.saleUnit}</span>
         {units === null ? <p role="status">{text.unitsLoading}</p> : <select
           value={String(saleUnitId)}
           disabled={busy || !units.length}
-          onChange={e => { setSaleUnitId(Number(e.currentTarget.value)); markEdited() }}>
+          onChange={e => { setSaleUnitId(Number(e.currentTarget.value)); setError('') }}>
           {units.map(unit => <option key={unit.id} value={String(unit.id)}>{unit.name}</option>)}
         </select>}
       </label>
       {showCost && <Field label={text.purchasePrice} type="text" inputMode="decimal" value={purchasePriceText} disabled={busy}
-        onInput={e => { setPurchasePriceText(e.currentTarget.value); markEdited() }} />}
+        onInput={e => { setPurchasePriceText(e.currentTarget.value); setError('') }} />}
       <Field label={text.openingStock} type="text" inputMode="decimal" value={openingStockText} disabled={busy}
-        onInput={e => { setOpeningStockText(e.currentTarget.value); markEdited() }} />
-      {error && <p role="alert">{error}</p>}
+        onInput={e => { setOpeningStockText(e.currentTarget.value); setError('') }} />
+      {alertMessage && <p role="alert">{alertMessage}</p>}
       <div class="sheet-actions">
         <Button onClick={onClose} disabled={busy}>{text.close}</Button>
-        <Button type="submit" class="primary" disabled={busy || !units || !saleUnitId}>
+        <Button type="submit" class="primary" disabled={busy || !units || !saleUnitId || Boolean(pending && !checked)}>
           {busy ? text.saving : text.saveAndAdd}
         </Button>
       </div>

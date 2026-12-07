@@ -12,23 +12,20 @@ export const pos = new Hono<App>()
 
 pos.get('/catalog', can('pos.sell'), async c => {
   const tenantId = c.var.tenantId
+  const canCost = hasPermission(c.var.user!.role, 'cost.view')
   const meta = await c.env.DB.prepare(`
     SELECT t.allow_negative_stock AS allowNegativeStock,
-      (SELECT coalesce(sum(p.revision),0) || ':' || count(*) || ':' || coalesce(max(p.id),0)
-         FROM products p WHERE p.tenant_id=?1 AND p.is_active=1) || '|' ||
-      (SELECT count(*) || ':' || coalesce(max(v.updated_at),0) || ':' || coalesce(sum(v.stock),0)
-         FROM product_variants v WHERE v.tenant_id=?1 AND v.is_active=1) || '|' ||
-      t.allow_negative_stock AS version
-    FROM tenants t WHERE t.id=?1
-  `).bind(tenantId).first<MetaRow>()
+      cast(coalesce(r.revision, 1) AS TEXT) || '|' || t.allow_negative_stock || '|' || ?2 AS version
+    FROM tenants t
+    LEFT JOIN catalog_revisions r ON r.tenant_id=t.id
+    WHERE t.id=?1
+  `).bind(tenantId, Number(canCost)).first<MetaRow>()
   if (!meta) return c.notFound()
 
   const clientVersion = c.req.query('version')
   if (clientVersion && clientVersion === meta.version) {
     return c.json<PosCatalogResponse>({ version: meta.version, unchanged: true })
   }
-
-  const canCost = hasPermission(c.var.user!.role, 'cost.view')
   const { results } = await c.env.DB.prepare(`
     SELECT v.id AS variantId, v.product_id AS productId, p.name AS productName, v.name AS variantName,
       p.category_id AS categoryId, cat.name AS categoryName, v.barcode, su.name AS unitName,

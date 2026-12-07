@@ -3,12 +3,12 @@
 }
 
 @page receipt-58mm {
-  size: 58mm auto;
+  size: 58mm 297mm;
   margin: 2mm;
 }
 
 @page receipt-80mm {
-  size: 80mm auto;
+  size: 80mm 297mm;
   margin: 3mm;
 }
 
@@ -75,19 +75,31 @@
   width: min(100%, var(--receipt-width));
 }
 
+html[data-receipt-size="58mm"],
 .print-receipt[data-size="58mm"] {
   page: receipt-58mm;
+}
+
+.print-receipt[data-size="58mm"] {
   --receipt-width: 58mm;
   padding: 10px 8px;
 }
 
+html[data-receipt-size="80mm"],
 .print-receipt[data-size="80mm"] {
   page: receipt-80mm;
+}
+
+.print-receipt[data-size="80mm"] {
   --receipt-width: 80mm;
 }
 
+html[data-receipt-size="A4"],
 .print-receipt[data-size="A4"] {
   page: receipt-a4;
+}
+
+.print-receipt[data-size="A4"] {
   --receipt-width: 210mm;
   font-size: 13px;
   padding: 16px 14px;
@@ -257,6 +269,21 @@
 }
 
 @media print {
+  html[data-receipt-size="58mm"],
+  .print-receipt[data-size="58mm"] {
+    page: receipt-58mm;
+  }
+
+  html[data-receipt-size="80mm"],
+  .print-receipt[data-size="80mm"] {
+    page: receipt-80mm;
+  }
+
+  html[data-receipt-size="A4"],
+  .print-receipt[data-size="A4"] {
+    page: receipt-a4;
+  }
+
   .print-page {
     display: block;
     margin: 0;

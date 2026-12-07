@@ -80,6 +80,12 @@ const en = {
   quickAddInvalid: 'Enter a product name, positive sale price, and unit.',
   quickAddError: 'Could not save product.',
   unitsLoading: 'Loading units…',
+  checkQuickPending: 'Check pending product',
+  cancelQuickPending: 'Cancel pending product',
+  quickPendingNotice: 'Check the pending product before saving another.',
+  quickRetryNotice: 'No saved product found. Retry the exact save, or cancel.',
+  quickMismatch: 'Product details differ from the pending save.',
+  quickDiscarded: 'Pending product save cancelled.',
 }
 
 const bn: typeof en = {
@@ -162,6 +168,12 @@ const bn: typeof en = {
   quickAddInvalid: 'পণ্যের নাম, বিক্রয় মূল্য এবং একক দিন।',
   quickAddError: 'পণ্য সংরক্ষণ করা যায়নি।',
   unitsLoading: 'একক লোড হচ্ছে…',
+  checkQuickPending: 'অমীমাংসিত পণ্য যাচাই করুন',
+  cancelQuickPending: 'অমীমাংসিত পণ্য বাতিল করুন',
+  quickPendingNotice: 'আরেকটি সংরক্ষণের আগে অমীমাংসিত পণ্যটি যাচাই করুন।',
+  quickRetryNotice: 'সংরক্ষিত পণ্য পাওয়া যায়নি। আগের তথ্য দিয়ে আবার চেষ্টা করুন অথবা বাতিল করুন।',
+  quickMismatch: 'পণ্যের তথ্য অমীমাংসিত সংরক্ষণের সাথে মিলছে না।',
+  quickDiscarded: 'অমীমাংসিত পণ্য সংরক্ষণ বাতিল করা হয়েছে।',
 }
 
 export const posCopy = () => language.value === 'bn' ? bn : en
