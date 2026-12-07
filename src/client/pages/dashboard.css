@@ -1,0 +1,133 @@
+.dash-head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  justify-content: space-between;
+}
+
+.dash-date {
+  color: var(--color-muted);
+  font-size: .875rem;
+}
+
+.dash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.dash-kpis {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 18px;
+}
+
+.dash-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+}
+
+.dash-card-link {
+  transition: border-color 140ms ease;
+}
+
+.dash-card-link:hover {
+  border-color: var(--color-brand);
+}
+
+.dash-label {
+  color: var(--color-muted);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.dash-value {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 720;
+  letter-spacing: -.03em;
+}
+
+.dash-sub {
+  color: var(--color-muted);
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-warn {
+  background: var(--color-warning-soft);
+  border-radius: 999px;
+  color: var(--color-warning);
+  display: inline-block;
+  font-size: .72rem;
+  font-weight: 650;
+  justify-self: start;
+  padding: 2px 8px;
+}
+
+.dash-section-head {
+  align-items: baseline;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin: 24px 0 12px;
+}
+
+.dash-section-head h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.dash-sales {
+  display: grid;
+  gap: 8px;
+}
+
+.dash-sale-row {
+  align-items: center;
+}
+
+.dash-sale-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dash-sale-main small {
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-sale-meta {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.dash-sale-meta small {
+  color: var(--color-muted);
+  font-size: .75rem;
+}
+
+.dash-error {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-top: 16px;
+}
+
+@media (min-width: 800px) {
+  .dash-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
