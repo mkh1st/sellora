@@ -34,7 +34,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
-  if (/^\/(?:api|files|cdn-cgi)(?:\/|$)/.test(url.pathname)) return
+  if (/^\/(?:api|files|cdn-cgi|\.well-known)(?:\/|$)/.test(url.pathname)) return
 
   if (assetPaths.has(url.pathname) && !url.search) {
     const cache = caches.open(cacheName)

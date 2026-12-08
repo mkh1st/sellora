@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.sellora.app",
+      "sha256_cert_fingerprints": [
+        "2B:02:A8:B7:99:A4:14:E5:D8:11:89:4E:5E:C7:FC:1B:4A:46:6A:73:7A:53:19:9A:1F:31:55:CF:CF:04:92:AF"
+      ]
+    }
+  }
+]

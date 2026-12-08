@@ -111,3 +111,8 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 - `/reports` (lazy-loaded, `reports.view` only) uses 4 tabs (`Summary`, `Dues`, `Stock value`, `Top products`) with a top `Export CSV` download action.
 - Summary separates `Booked performance` (`Net sales`, `Purchases`, `Expenses`, `Gross profit`, `Stock loss`, `Net profit`, with incomplete-cost/loss pills) from `Cash & digital movement` (`Net cash`, `Net digital`, `Due collected`, `Supplier paid`), renders an accessible inline SVG bar chart (`Sales vs Expenses`, zero chart library), a horizontally scrollable period breakdown table, and a period-attribution disclosure note.
 - Dues and Stock value support filtering, pagination (`Load more`), archived/unknown-value badges, and horizontal scroll containment inside `.rep-table-wrap` at 375 px.
+
+
+## TWA Android app (P9-S01)
+- Bubblewrap Android project in `twa/` (`com.sellora.app`) targets `https://app.<ROOT_DOMAIN>/` in standalone TWA mode with Custom Tabs fallback and Digital Asset Links served from `public/.well-known/assetlinks.json` exclusively on the `app` host.
+- Launcher and adaptive maskable icons (`mipmap-*`) and splash screen drawables derive from `public/icons/sellora-512.png`, paired with the shell palette (`#F4F6F2` light / `#101813` dark for status bar, navigation bar, divider, and splash background) and a `250 ms` splash fade-out.

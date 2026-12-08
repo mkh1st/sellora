@@ -1,0 +1,46 @@
+{
+  "packageId": "com.sellora.app",
+  "host": "app.sellora.dplanetltd.workers.dev",
+  "name": "Sellora",
+  "launcherName": "Sellora",
+  "display": "standalone",
+  "themeColor": "#F4F6F2",
+  "themeColorDark": "#101813",
+  "navigationColor": "#F4F6F2",
+  "navigationColorDark": "#101813",
+  "navigationDividerColor": "#F4F6F2",
+  "navigationDividerColorDark": "#101813",
+  "backgroundColor": "#F4F6F2",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://app.sellora.dplanetltd.workers.dev/icons/sellora-512.png",
+  "maskableIconUrl": "https://app.sellora.dplanetltd.workers.dev/icons/sellora-512.png",
+  "splashScreenFadeOutDuration": 250,
+  "signingKey": {
+    "path": "C:\\Users\\Laptop Point\\.sellora-keys\\sellora-release.keystore",
+    "alias": "sellora"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://app.sellora.dplanetltd.workers.dev/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://app.sellora.dplanetltd.workers.dev/",
+  "minSdkVersion": 24,
+  "orientation": "default",
+  "fingerprints": [
+    {
+      "name": "release",
+      "value": "2B:02:A8:B7:99:A4:14:E5:D8:11:89:4E:5E:C7:FC:1B:4A:46:6A:73:7A:53:19:9A:1F:31:55:CF:CF:04:92:AF"
+    }
+  ],
+  "appVersion": "1.0.0"
+}

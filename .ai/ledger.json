@@ -3,13 +3,12 @@
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
   "current_phase": "P9",
   "current_task": {
-    "id": "P9-S01",
-    "title": "TWA Android app (Bubblewrap) on the app host",
-    "details": "A signed Android app that opens app.<root> full-screen (verified Digital Asset Links), with splash and icons, tested on the emulator.",
-    "next_action": "Do step P9-S01 — start with: twa/ via bubblewrap init (host app.<root>); signing key kept out of git (ask the user where to store it)",
+    "id": "P9-S02",
+    "title": "Performance, accessibility and Bangla pass",
+    "details": "Every budget in plan §2 is met and measured; the app is usable in Bangla, with a screen reader basics and on a cheap Android.",
+    "next_action": "Do step P9-S02 — start with: measure bundle, Lighthouse mobile, API p50 with seeded data",
     "files": [
-      "twa/**",
-      "public/.well-known/assetlinks.json"
+      "src/client/**"
     ],
     "notes": []
   },
@@ -1659,9 +1658,9 @@
       "id": "P9-S01",
       "phase": "P9",
       "title": "TWA Android app (Bubblewrap) on the app host",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P0-S07",
         "P6-S03"
@@ -1700,15 +1699,19 @@
         "npm run check",
         "npm run build (bundle within budget)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-12-08T21:26:36Z",
+      "notes": [
+        "2026-12-08T21:01:44Z — started",
+        "2026-12-08T21:26:36Z — Implemented Bubblewrap TWA Android project in twa/ (com.sellora.app on https://app.sellora.dplanetltd.workers.dev/) with external release keystore C:\\Users\\Laptop Point\\.sellora-keys\\sellora-release.keystore (alias sellora, SHA-256 2B:02:A8:B7:99:A4:14:E5:D8:11:89:4E:5E:C7:FC:1B:4A:46:6A:73:7A:53:19:9A:1F:31:55:CF:CF:04:92:AF), public/.well-known/assetlinks.json served exclusively on app host via src/worker/index.ts + wrangler.jsonc run_worker_first + SW bypass in public/sw.js, and .gitignore exclusions. Signed APK verified via apksigner --print-certs matching release SHA-256. Android emulator (Resizable_Experimental) verified genuine Digital Asset Links pass with zero URL bar, shop-code demo login, POS cash sale INV-000001, and receipt preview; evidence in .wrangler/p9-s01-evidence/01-twa-login.png..04-twa-receipt-preview.png. Mutation-checked app-host DAL guard (3/4 RED -> restored). Tests: T1 assetlinks 4/4, T3 npm run check (tsc + 29/29 files, 149/149 parallel Workerd), T5 serial Workerd 29/29 files (149/149), T4 Playwright journey.spec.ts 6/6, npm run build (index 17.17 kB JS gz, index 4.43 kB CSS gz). Security gate plan §10 checks 1-10 verified (host-scoped DAL, no secrets/keys in git, existing CSP/nosniff retained). NOT verified: physical Android device, Play Store App Signing cert, and custom-domain TLS (workers.dev does not issue TLS for app.<worker>.workers.dev; switch host before production)."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P9-S02",
       "phase": "P9",
       "title": "Performance, accessibility and Bangla pass",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P8-S02"
@@ -1840,6 +1843,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-08T11:16:03Z",
+  "last_saved": "2026-12-08T21:26:36Z",
   "last_full_progress_save": "2026-12-04T01:50:28Z"
 }

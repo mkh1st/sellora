@@ -16,6 +16,7 @@ import { stock } from './routes/stock'
 import { pos } from './routes/pos'
 import { sales } from './routes/sales'
 import { dashboard, reports } from './routes/reports'
+import assetlinks from '../../public/.well-known/assetlinks.json'
 
 const app = new Hono<App>()
 
@@ -55,6 +56,12 @@ app.get('/files/:key', async (c) => {
   c.header('Content-Type', obj.httpMetadata?.contentType ?? 'application/octet-stream')
   c.header('ETag', obj.httpEtag)
   return c.body(obj.body, 200)
+})
+app.get('/.well-known/assetlinks.json', resolveHost, (c) => {
+  if (c.var.host.kind !== 'app') return c.json({ error: 'NOT_FOUND', message: 'Not found' }, 404)
+  c.header('Content-Type', 'application/json; charset=utf-8')
+  c.header('Cache-Control', 'public, max-age=300')
+  return c.body(JSON.stringify(assetlinks, null, 2), 200)
 })
 app.notFound((c) => c.json({ error: 'NOT_FOUND', message: 'Not found' }, 404))
 app.onError((_error, c) => c.json({ error: 'INTERNAL_ERROR', message: 'Internal server error' }, 500))
