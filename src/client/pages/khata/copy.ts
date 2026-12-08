@@ -1,0 +1,27 @@
+import { language } from '../../lib/i18n'
+
+const en = {
+  instant: 'Instant sale', name: 'Name or note (optional)', amount: 'Amount', received: 'Received',
+  payment: 'Payment method', cash: 'Cash', digital: 'Digital', change: 'Change', short: 'Short by',
+  save: 'Save sale', saved: 'Sale saved.', invalid: 'Enter a valid name and a positive amount with up to two decimal places.',
+  storage: 'Sale recovery storage is unavailable. Reload this page before saving.',
+  pending: 'The sale result is unknown. Check it before entering another sale.',
+  check: 'Check sale', discard: 'Cancel if unsaved', sales: 'All sales', period: 'Sales period',
+  today: 'Today', week: 'This week', month: 'This month', total: 'Total', paid: 'Paid', due: 'Due',
+  empty: 'No sales in this period.', more: 'Load more', voided: 'Voided',
+  moreLines: (count: number) => '+' + count + ' more',
+}
+
+const bn: typeof en = {
+  instant: 'তাৎক্ষণিক বিক্রি', name: 'নাম বা বিবরণ (ঐচ্ছিক)', amount: 'টাকার পরিমাণ', received: 'পেয়েছি',
+  payment: 'পরিশোধের মাধ্যম', cash: 'নগদ', digital: 'ডিজিটাল', change: 'ফেরত', short: 'কম আছে',
+  save: 'বিক্রি সংরক্ষণ করুন', saved: 'বিক্রি সংরক্ষিত হয়েছে।', invalid: 'সঠিক নাম এবং সর্বোচ্চ দুই দশমিক ঘরসহ ধনাত্মক পরিমাণ দিন।',
+  storage: 'বিক্রি উদ্ধারের জন্য তথ্য রাখা যাচ্ছে না। সংরক্ষণের আগে পেজটি রিলোড করুন।',
+  pending: 'বিক্রিটি সংরক্ষিত হয়েছে কি না জানা যায়নি। নতুন বিক্রির আগে দেখে নিন।',
+  check: 'বিক্রি দেখুন', discard: 'সংরক্ষিত না হলে বাতিল করুন', sales: 'সব বিক্রি', period: 'বিক্রির সময়কাল',
+  today: 'আজ', week: 'এই সপ্তাহ', month: 'এই মাস', total: 'মোট', paid: 'পরিশোধিত', due: 'বাকি',
+  empty: 'এই সময়ে কোনো বিক্রি নেই।', more: 'আরও দেখুন', voided: 'বাতিল',
+  moreLines: count => '+ আরও ' + count.toLocaleString('bn-BD') + 'টি',
+}
+
+export const khataCopy = () => language.value === 'bn' ? bn : en

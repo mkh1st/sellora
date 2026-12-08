@@ -2,6 +2,10 @@ import * as v from 'valibot'
 import { catalogId, catalogReference } from './catalog'
 
 export const maxSaleTotal = 1_000_000_000_000
+export const maxSaleUnitPrice = 1_000_000_000
+export const instantSaleName = 'Instant sale'
+export const saleRanges = ['today', 'week', 'month'] as const
+export type SaleRange = typeof saleRanges[number]
 const integer = (min: number, max: number) => v.pipe(v.number(), v.safeInteger(), v.minValue(min), v.maxValue(max))
 const money = integer(0, maxSaleTotal)
 export const paymentMethods = ['cash', 'digital'] as const
@@ -19,7 +23,7 @@ const saleLine = v.pipe(
     name: v.optional(lineName),
     unitName: v.optional(lineUnitName),
     quantity: integer(1, 1_000_000_000),
-    unitPrice: integer(1, 1_000_000_000),
+    unitPrice: integer(1, maxSaleUnitPrice),
     priceOverride: v.optional(v.boolean()),
   }),
   v.check(line => line.variantId !== null || line.name !== undefined),
@@ -119,6 +123,19 @@ export type SaleLine = {
 }
 
 export type Sale = SaleSummary & { lines: SaleLine[] }
+
+export type KhataSale = Pick<SaleSummary, 'id' | 'invoiceNo' | 'bizDate' | 'total' | 'status'> & {
+  firstLineName: string | null
+  lineCount: number
+}
+
+export type KhataHistory = {
+  sales: KhataSale[]
+  next: number | null
+  range: SaleRange
+  through: string
+  totals: Record<'count' | 'total' | 'paid' | 'due' | 'cash' | 'digital', number>
+}
 
 export type SaleReceiptShop = {
   shopName: string

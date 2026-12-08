@@ -1,0 +1,280 @@
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { safeParse } from 'valibot'
+import { hasPermission } from '../../../shared/roles'
+import { instantSaleName, newSale, recoverSale, saleRanges, type KhataHistory, type PaymentMethod, type Sale, type SaleRange } from '../../../shared/sales'
+import { Button, Empty, Field, Money } from '../../components/ui'
+import { api } from '../../lib/api'
+import { copy } from '../../lib/i18n'
+import { subscription, user, type SessionUser } from '../../lib/store'
+import { parseDecimal } from '../products/draft'
+import { khataCopy } from './copy'
+import './khata.css'
+
+export default function Khata({ actor }: { actor: SessionUser; path?: string }) {
+  const common = copy.value
+  const text = khataCopy()
+  const key = 'sellora:khata-sale:' + actor.tenantId + ':' + actor.id
+  const writable = subscription.value !== 'read-only' && subscription.value !== 'suspended'
+  const stillSignedIn = () => user.value?.id === actor.id && user.value?.tenantId === actor.tenantId
+  const [name, setName] = useState('')
+  const [amount, setAmount] = useState('')
+  const [received, setReceived] = useState('')
+  const [method, setMethod] = useState<PaymentMethod>('cash')
+  const [online, setOnline] = useState(navigator.onLine)
+  const [pending, setPending] = useState<string | null>(null)
+  const [storageError, setStorageError] = useState(false)
+  const [notice, setNotice] = useState<'pending' | 'invalid' | 'saved'>()
+  const [busy, setBusy] = useState(false)
+  const activeWrite = useRef(false)
+  const [range, setRange] = useState<SaleRange>('today')
+  const [refresh, setRefresh] = useState(0)
+  const [history, setHistory] = useState<KhataHistory>()
+  const [loadError, setLoadError] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const sentinel = useRef<HTMLButtonElement>(null)
+  const listSession = useRef<AbortController | null>(null)
+  const activePage = useRef<AbortController | null>(null)
+
+  const paisa = parseDecimal(amount, 2)
+  const change = parseDecimal(received, 2) - paisa
+
+  function readIntent() {
+    const ref = localStorage.getItem(key)
+    if (ref !== null && !safeParse(recoverSale, { action: 'create', clientRef: ref }).success) {
+      throw new Error('Invalid reference')
+    }
+    return ref
+  }
+
+  async function finish(ref: string, sale?: Sale | null) {
+    if (!stillSignedIn()) return
+    await navigator.locks.request(key, () => {
+      if (!stillSignedIn()) return
+      if (readIntent() === ref) localStorage.removeItem(key)
+      setPending(readIntent())
+    })
+    setNotice(sale ? 'saved' : undefined)
+    if (sale) {
+      setName('')
+      setAmount('')
+      setReceived('')
+      setMethod('cash')
+      listSession.current?.abort()
+      setHistory(undefined)
+      setRefresh(value => value + 1)
+    }
+  }
+
+  async function recover(ref: string, close = false) {
+    if (activeWrite.current || !navigator.onLine || !stillSignedIn()) return
+    activeWrite.current = true
+    setBusy(true)
+    try {
+      const intent = { action: 'create', clientRef: ref }
+      const query = new URLSearchParams(intent)
+      const result = await api<{ sale: Sale | null; cancelled?: boolean }>(
+        close ? '/sales/recovery' : '/sales/recovery?' + query,
+        close ? { method: 'POST', body: intent } : undefined,
+      )
+      if (result.sale || result.cancelled) await finish(ref, result.sale)
+      else setNotice('pending')
+    } catch {
+      setNotice('pending')
+    } finally {
+      activeWrite.current = false
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    const connection = () => setOnline(navigator.onLine)
+    function sync(event: StorageEvent) {
+      if (event.key !== key && event.key !== null) return
+      try {
+        const ref = readIntent()
+        setPending(ref)
+        setNotice(ref ? 'pending' : undefined)
+        if (!ref) setRefresh(value => value + 1)
+      } catch {
+        setStorageError(true)
+      }
+    }
+    addEventListener('online', connection)
+    addEventListener('offline', connection)
+    addEventListener('storage', sync)
+    try {
+      if (!navigator.locks) throw new Error('Operation locks unavailable')
+      const ref = readIntent()
+      if (ref) {
+        setPending(ref)
+        setNotice('pending')
+        void recover(ref)
+      }
+    } catch {
+      setStorageError(true)
+    }
+    return () => {
+      removeEventListener('online', connection)
+      removeEventListener('offline', connection)
+      removeEventListener('storage', sync)
+    }
+  }, [key])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    listSession.current = controller
+    setLoadingMore(false)
+    setLoadError(false)
+    void api<KhataHistory>('/sales?range=' + range, { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setHistory(result)
+    }, () => {
+      if (!controller.signal.aborted) setLoadError(true)
+    })
+    return () => controller.abort()
+  }, [range, refresh, online])
+
+  function selectRange(next: SaleRange) {
+    if (next === range) return
+    listSession.current?.abort()
+    setHistory(undefined)
+    setRange(next)
+  }
+
+  async function more() {
+    const controller = listSession.current
+    if (!history?.next || !controller || controller.signal.aborted || activePage.current === controller) return
+    activePage.current = controller
+    setLoadingMore(true)
+    try {
+      const next = await api<KhataHistory>('/sales?range=' + range + '&after=' + history.next, { signal: controller.signal })
+      if (controller.signal.aborted) return
+      if (next.through !== history.through || next.range !== history.range) {
+        controller.abort()
+        setHistory(undefined)
+        setRefresh(value => value + 1)
+      } else setHistory({ ...next, sales: [...history.sales, ...next.sales] })
+    } catch {
+      if (!controller.signal.aborted) setLoadError(true)
+    } finally {
+      if (activePage.current === controller) activePage.current = null
+      if (!controller.signal.aborted) setLoadingMore(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!sentinel.current || loadingMore || loadError) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) void more()
+    })
+    observer.observe(sentinel.current)
+    return () => observer.disconnect()
+  }, [history, loadingMore, loadError])
+
+  async function save() {
+    if (activeWrite.current || !writable || !navigator.onLine || pending || storageError || !stillSignedIn()) return
+    const clientRef = crypto.randomUUID()
+    const parsed = safeParse(newSale, {
+      clientRef, lines: [{ variantId: null, name: name.trim() || instantSaleName, quantity: 1000, unitPrice: paisa }],
+      discount: 0, subtotal: paisa, total: paisa, due: 0, paid: paisa, paymentMethod: method,
+    })
+    if (!parsed.success) {
+      setNotice('invalid')
+      return
+    }
+    activeWrite.current = true
+    setBusy(true)
+    try {
+      const ref = await navigator.locks.request(key, () => {
+        if (!stillSignedIn()) return null
+        const existing = readIntent()
+        if (existing) return existing
+        localStorage.setItem(key, clientRef)
+        return clientRef
+      })
+      if (ref !== clientRef) {
+        setPending(ref)
+        if (ref) setNotice('pending')
+        setBusy(false)
+        activeWrite.current = false
+        return
+      }
+    } catch {
+      setStorageError(true)
+      setBusy(false)
+      activeWrite.current = false
+      return
+    }
+    setPending(clientRef)
+    setNotice(undefined)
+    try {
+      const { sale } = await api<{ sale: Sale }>('/sales', { method: 'POST', body: parsed.output })
+      await finish(clientRef, sale)
+    } catch {
+      setNotice('pending')
+    } finally {
+      activeWrite.current = false
+      setBusy(false)
+    }
+  }
+
+  const ranges = hasPermission(actor.role, 'reports.view') ? saleRanges : ['today'] as const
+  return <section class="route-panel khata">
+    <h2>{common.khata}</h2>
+    {writable && <form class="khata-card" onSubmit={event => { event.preventDefault(); void save() }}>
+      <h3>{text.instant}</h3>
+      <fieldset disabled={busy || Boolean(pending) || storageError}>
+        <Field label={text.name} value={name} maxLength={120} onInput={event => setName(event.currentTarget.value)} />
+        <div class="khata-fields">
+          <Field label={text.amount} value={amount} inputMode="decimal" required onInput={event => setAmount(event.currentTarget.value)} />
+          {method === 'cash' && <Field label={text.received} value={received} inputMode="decimal" onInput={event => setReceived(event.currentTarget.value)} />}
+        </div>
+        <div class="khata-payment">
+          <div role="group" aria-label={text.payment}>
+            <Button aria-pressed={method === 'cash'} onClick={() => setMethod('cash')}>{text.cash}</Button>
+            <Button aria-pressed={method === 'digital'} onClick={() => setMethod('digital')}>{text.digital}</Button>
+          </div>
+          {method === 'cash' && Number.isFinite(change) && <output class={change < 0 ? 'khata-short' : undefined}>
+            {change < 0 ? text.short : text.change} <Money paisa={Math.abs(change)} />
+          </output>}
+        </div>
+      </fieldset>
+      {!online && <p role="status">{common.offline}</p>}
+      {notice && <p role={notice === 'saved' ? 'status' : 'alert'}>{text[notice]}</p>}
+      {storageError && <p role="alert">{text.storage}</p>}
+      {pending ? <div class="khata-controls">
+        <Button disabled={busy || !online} onClick={() => void recover(pending)}>{text.check}</Button>
+        <Button disabled={busy || !online} onClick={() => void recover(pending, true)}>{text.discard}</Button>
+      </div> : <Button class="primary" type="submit" disabled={busy || !online || storageError}>{text.save}</Button>}
+    </form>}
+    <section class="khata-card">
+      <h3>{text.sales}</h3>
+      <div class="khata-controls" role="group" aria-label={text.period}>
+        {ranges.map(item => <Button key={item} aria-pressed={range === item} onClick={() => selectRange(item)}>{text[item]}</Button>)}
+      </div>
+      {history && <>
+        <dl class="khata-totals">
+          <div><dt>{text.total}</dt><dd><Money paisa={history.totals.total} /></dd></div>
+          <div><dt>{text.paid}</dt><dd><Money paisa={history.totals.paid} /></dd></div>
+          <div><dt>{text.due}</dt><dd><Money paisa={history.totals.due} /></dd></div>
+        </dl>
+        {!history.sales.length && <Empty>{text.empty}</Empty>}
+        <ul class="khata-list">
+          {history.sales.map(row => <li key={row.id}>
+            <a href={'/sales/' + row.id} class={row.status === 'void' ? 'khata-void' : undefined}>
+              <span>#{row.invoiceNo}</span>
+              <span class="khata-line">{row.firstLineName === instantSaleName ? text.instant : row.firstLineName ?? '—'}
+                {row.lineCount > 1 && <small>{text.moreLines(row.lineCount - 1)}</small>}
+              </span>
+              <Money paisa={row.total} />
+              <time dateTime={row.bizDate}>{row.bizDate.split('-').reverse().join('-')}</time>
+              {row.status === 'void' && <span class="khata-void-label">{text.voided}</span>}
+            </a>
+          </li>)}
+        </ul>
+        {history.next && !loadError && <Button ref={sentinel} disabled={loadingMore} onClick={() => void more()}>{text.more}</Button>}
+      </>}
+      {loadError && <Button onClick={() => setRefresh(value => value + 1)}>{common.retry}</Button>}
+      {!loadError && !history && <p role="status">{common.loading}</p>}
+    </section>
+  </section>
+}

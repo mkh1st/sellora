@@ -116,3 +116,7 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 ## TWA Android app (P9-S01)
 - Bubblewrap Android project in `twa/` (`com.sellora.app`) targets `https://app.<ROOT_DOMAIN>/` in standalone TWA mode with Custom Tabs fallback and Digital Asset Links served from `public/.well-known/assetlinks.json` exclusively on the `app` host.
 - Launcher and adaptive maskable icons (`mipmap-*`) and splash screen drawables derive from `public/icons/sellora-512.png`, paired with the shell palette (`#F4F6F2` light / `#101813` dark for status bar, navigation bar, divider, and splash background) and a `250 ms` splash fade-out.
+
+## Daily khata (P6-S05)
+
+Khata opens from the shop navigation. The first card accepts an optional line name, amount, cash or digital payment, and an optional cash received amount. The second card shows period totals followed by sale rows, with voided rows struck through. The same cards and theme tokens work on mobile and desktop. Salesmen see their own sales today. Rows link to the existing sale detail, including receipt reprint.

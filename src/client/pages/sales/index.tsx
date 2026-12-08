@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLocation } from 'preact-iso'
 import { safeParse } from 'valibot'
 import { hasPermission } from '../../../shared/roles'
 import { recoverSale, type Sale, type SaleReceiptShop, type SaleSummary } from '../../../shared/sales'
@@ -33,10 +34,12 @@ function formatInvoiceNo(prefix: string, no: number) {
 
 export default function Sales({ path: _path }: { path?: string }) {
   const actor = user.value
-  return actor ? <SalesPage key={actor.tenantId + ':' + actor.id} actor={actor} /> : null
+  const { path } = useLocation()
+  const id = /^\/sales\/(\d+)$/.exec(path)?.[1]
+  return actor ? <SalesPage key={actor.tenantId + ':' + actor.id + ':' + path} actor={actor} id={id} /> : null
 }
 
-function SalesPage({ actor }: { actor: SessionUser }) {
+function SalesPage({ actor, id }: { actor: SessionUser; id?: string }) {
   const text = salesCopy()
   const key = 'sellora:sale-void:' + actor.tenantId + ':' + actor.id
   const sameActor = () => user.value?.id === actor.id && user.value?.tenantId === actor.tenantId
@@ -71,6 +74,14 @@ function SalesPage({ actor }: { actor: SessionUser }) {
 
   useEffect(() => {
     const controller = new AbortController()
+    if (id) {
+      void api<SaleDetail>('/sales/' + id, { signal: controller.signal }).then(result => {
+        if (!controller.signal.aborted) setDetail(result)
+      }, () => {
+        if (!controller.signal.aborted) setNotice('loadError')
+      })
+      return () => controller.abort()
+    }
     const params = new URLSearchParams()
     if (date) params.set('date', date)
     if (search.trim()) params.set('q', search.trim())
@@ -84,7 +95,7 @@ function SalesPage({ actor }: { actor: SessionUser }) {
       if (!controller.signal.aborted) setNotice('loadError')
     })
     return () => controller.abort()
-  }, [date, search, refresh])
+  }, [date, search, refresh, id])
 
   async function run(action: () => Promise<void>) {
     if (inFlight.current) return
@@ -209,7 +220,8 @@ function SalesPage({ actor }: { actor: SessionUser }) {
   return <section class="route-panel sales-page">
     <div class="sales-toolbar">
       <h2>{detail ? text.details : text.title}</h2>
-      {detail && <Button disabled={busy} onClick={() => { setDetail(undefined); setNotice(undefined) }}>{text.back}</Button>}
+      {id ? <a class="button" href="/khata">{text.back}</a> :
+        detail && <Button disabled={busy} onClick={() => { setDetail(undefined); setNotice(undefined) }}>{text.back}</Button>}
     </div>
 
     {notice && <p role="alert" class="sales-notice">{text[notice]}</p>}
@@ -259,7 +271,7 @@ function SalesPage({ actor }: { actor: SessionUser }) {
         {canVoid && sale.status === 'done' && sale.paid === 0 &&
           <Button disabled={formDisabled} onClick={() => { setReason(''); setVoiding(true) }}>{text.void}</Button>}
       </div>
-    </> : <>
+    </> : !id && <>
       <div class="sales-filters">
         <div class="sales-date-field">
           <Field label={text.dateFilter} type="date" value={date} onInput={e => setDate(e.currentTarget.value)} />

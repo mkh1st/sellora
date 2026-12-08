@@ -1,0 +1,38 @@
+.khata { max-width: 780px; }
+.khata-card {
+  display: grid;
+  gap: 12px;
+  margin-block: 12px;
+  padding: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+}
+.khata-card h3 { font-weight: 650; }
+.khata-card fieldset { display: grid; gap: 12px; min-width: 0; }
+.khata-fields, .khata-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.khata-controls, .khata-payment, .khata-payment [role="group"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.khata-payment { justify-content: space-between; }
+.khata .button { min-height: 44px; }
+.khata-controls .button, .khata-payment .button { padding-inline: 9px; font-size: .85rem; }
+.khata .button[aria-pressed="true"] { background: var(--color-accent-soft); border-color: var(--color-brand); }
+.khata-short { color: var(--color-danger); }
+.khata-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.khata-totals div { padding: 7px; border-radius: 10px; background: var(--color-ground); overflow-wrap: anywhere; }
+.khata-totals dt, .khata-list time, .khata-list small { color: var(--color-muted); font-size: .8rem; }
+.khata-totals dd { margin: 0; font-weight: 650; }
+.khata-totals .money { white-space: normal; }
+.khata-list { list-style: none; margin: 0; padding: 0; }
+.khata-list a {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 8px;
+  padding: 8px 2px;
+  border-block-start: 1px solid var(--color-line);
+}
+.khata-line { overflow-wrap: anywhere; }
+.khata-line small { display: block; }
+.khata-list time { grid-column: 2; }
+.khata-void > :not(.khata-void-label) { text-decoration: line-through; }
+.khata-void-label { grid-column: 3; color: var(--color-muted); font-size: .8rem; }

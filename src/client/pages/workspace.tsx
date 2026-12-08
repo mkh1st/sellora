@@ -1,5 +1,5 @@
 import { lazy, Router, useLocation } from 'preact-iso'
-import { ChartNoAxesColumn, House, Menu, Package, ShoppingCart, Store } from 'lucide-preact'
+import { BookOpen, ChartNoAxesColumn, House, Menu, Package, ShoppingCart, Store } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { hasPermission } from '../../shared/roles'
 import { Button, Empty, ListRow } from '../components/ui'
@@ -22,6 +22,7 @@ const LowStock = lazy(() => import('./stock/low'))
 const Pos = lazy(() => import('./pos'))
 const Print = lazy(() => import('./print'))
 const Sales = lazy(() => import('./sales'))
+const Khata = lazy(() => import('./khata'))
 const Reports = lazy(() => import('./reports'))
 
 export default function Workspace({ user, signOut, busy, error }: {
@@ -42,6 +43,7 @@ export default function Workspace({ user, signOut, busy, error }: {
     { url: '/dashboard', label: text.home, icon: House },
     ...(permits('catalog.view') ? [{ url: '/products', label: text.products, icon: Package }] : []),
     ...(status !== 'read-only' && permits('pos.sell') ? [{ url: '/pos', label: text.sell, icon: ShoppingCart }] : []),
+    ...(canSell ? [{ url: '/khata', label: text.khata, icon: BookOpen }] : []),
     ...(permits('reports.view') ? [{ url: '/reports', label: text.reports, icon: ChartNoAxesColumn }] : []),
     ...(permits('tenant.manage') ? [{ url: '/shops', label: text.shops, icon: Store }] : []),
     { url: '/more', label: text.more, icon: Menu },
@@ -67,6 +69,7 @@ export default function Workspace({ user, signOut, busy, error }: {
         {items.map(item => item.url === '/shops' ? <Shops key={item.url} path={item.url} /> :
           item.url === '/products' ? <Products key={item.url} path={item.url} /> :
           item.url === '/pos' ? <Pos key={item.url} path={item.url} /> :
+          item.url === '/khata' ? <Khata key={user.tenantId + ':' + user.id + ':' + user.role} path={item.url} actor={user} /> :
           item.url === '/dashboard' && permits('tenant.manage') ? <AdminDashboard key={item.url} path={item.url} /> :
           item.url === '/dashboard' ? <Dashboard key={item.url} path={item.url} /> :
           item.url === '/reports' ? <Reports key={item.url} path={item.url} /> :
@@ -84,7 +87,7 @@ export default function Workspace({ user, signOut, busy, error }: {
         {canViewCatalog ? [<Products key="/products/:id" path="/products/:id" />] : []}
         {canUseExpenses ? [<Expenses key="/expenses" path="/expenses" />] : []}
         {canManagePurchases ? [<Purchases key="/purchases" path="/purchases" />] : []}
-        {canSell ? [<Sales key="/sales" path="/sales" />] : []}
+        {canSell ? [<Sales key="/sales" path="/sales" />, <Sales key="/sales/:id" path="/sales/:id" />] : []}
         {permits('pos.sell') ? [<Print key="/print/:id" path="/print/:id" />] : []}
         <RoutePanel default title={text.workspace}>{text.missing}</RoutePanel>
       </Router>}

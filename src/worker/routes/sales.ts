@@ -2,10 +2,10 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { safeParse } from 'valibot'
 import { hasPermission } from '../../shared/roles'
-import { grossSaleLine, maxSaleTotal, newSale, recoverSale, voidSale,
-  type Sale, type SaleInput, type SaleLine, type SaleReceiptShop, type SaleSummary } from '../../shared/sales'
+import { grossSaleLine, maxSaleTotal, newSale, recoverSale, saleRanges, voidSale,
+  type KhataHistory, type KhataSale, type Sale, type SaleInput, type SaleLine, type SaleRange, type SaleReceiptShop, type SaleSummary } from '../../shared/sales'
 import type { App } from '../env'
-import { businessDay } from '../lib/dates'
+import { bizDate, businessDay } from '../lib/dates'
 import { closeOperation, operationCancellation } from '../lib/operation-cancellations'
 import { apportionByWeight, sellStock, undoSaleStock } from '../lib/stock'
 import { can } from '../middleware/guard'
@@ -179,25 +179,20 @@ async function replayResponse(c: Context<App>, record: Replay, targetId: number 
 
 sales.get('/', async c => {
   const date = c.req.query('date')
+  const range = c.req.query('range') as SaleRange | undefined
   const partyRaw = c.req.query('party')
   const partyId = partyRaw !== undefined ? idOf(partyRaw) : null
   const q = (c.req.query('q') ?? '').trim()
   const after = c.req.query('after')
   const cursor = after !== undefined ? idOf(after) : 0
-  if ((date !== undefined && !validDate(date)) || (partyRaw !== undefined && !partyId) || q.length > 120 || (after !== undefined && !cursor)) {
+  if ((date !== undefined && !validDate(date)) || (range !== undefined && !saleRanges.includes(range)) ||
+    (partyRaw !== undefined && !partyId) || q.length > 120 || (after !== undefined && !cursor)) {
     return c.json(invalid, 400)
   }
   const { tenantId, tenant, user } = c.var
   const canAll = hasPermission(user!.role, 'reports.view')
-  const day = businessDay(tenant!).day
-  const { results } = await c.env.DB.prepare(`SELECT i.id,i.invoice_no AS invoiceNo,i.party_id AS customerId,
-      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_name ELSE p.name END AS customerName,
-      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_mobile ELSE p.mobile END AS customerMobile,
-      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_address ELSE p.address END AS customerAddress,
-      i.subtotal,i.discount,i.total,i.paid,i.due,i.payment_method AS paymentMethod,
-      i.status,i.biz_date AS bizDate,i.note,i.void_reason AS voidReason,
-      i.created_by AS createdBy,u.name AS actorName,i.created_at AS createdAt
-    FROM invoices i
+  const day = bizDate(tenant!)
+  const where = `FROM invoices i
     JOIN tenants t ON t.id=i.tenant_id
     JOIN users u ON u.tenant_id=i.tenant_id AND u.id=i.created_by
     LEFT JOIN sale_receipts sr ON sr.tenant_id=i.tenant_id AND sr.invoice_id=i.id
@@ -208,10 +203,48 @@ sales.get('/', async c => {
       AND (? IS NULL OR i.party_id=?)
       AND (?='' OR instr(cast(i.invoice_no AS TEXT),?)>0
         OR instr(lower(printf('%s-%06d',coalesce(sr.invoice_prefix,t.invoice_prefix),i.invoice_no)),lower(?))>0
-        OR instr(lower(coalesce(sr.customer_name,p.name,'')),lower(?))>0)
+        OR instr(lower(coalesce(sr.customer_name,p.name,'')),lower(?))>0)`
+  const params = [tenantId, Number(canAll), user!.id, day, date ?? null, date ?? null, partyId, partyId, q, q, q, q]
+  if (range) {
+    const effective = canAll ? range : 'today'
+    const start = new Date(day)
+    if (effective === 'week') start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 1) % 7)
+    if (effective === 'month') start.setUTCDate(1)
+    const matching = where + ' AND i.biz_date BETWEEN ? AND ?'
+    const bounds = [...params, start.toISOString().slice(0, 10), day]
+    const [page, sums] = await c.env.DB.batch<KhataSale | KhataHistory['totals']>([
+      c.env.DB.prepare(`SELECT i.id,i.invoice_no AS invoiceNo,i.biz_date AS bizDate,i.total,i.status,
+        (SELECT l.name FROM invoice_items l WHERE l.tenant_id=i.tenant_id AND l.invoice_id=i.id
+          AND l.type='sale' ORDER BY l.id LIMIT 1) AS firstLineName,
+        (SELECT count(*) FROM invoice_items l WHERE l.tenant_id=i.tenant_id AND l.invoice_id=i.id
+          AND l.type='sale') AS lineCount
+        ${matching} AND (?=0 OR i.id<?) ORDER BY i.id DESC LIMIT 51`).bind(...bounds, cursor, cursor),
+      c.env.DB.prepare(`SELECT count(*) AS count,coalesce(sum(i.total),0) AS total,
+        coalesce(sum(i.paid),0) AS paid,coalesce(sum(i.due),0) AS due,
+        coalesce(sum(i.paid) FILTER (WHERE i.payment_method='cash'),0) AS cash,
+        coalesce(sum(i.paid) FILTER (WHERE i.payment_method='digital'),0) AS digital
+        ${matching} AND i.status='done'`).bind(...bounds),
+    ])
+    const rows = page.results.slice(0, 50) as KhataSale[]
+    const totals = sums.results[0] as KhataHistory['totals']
+    if (Object.values(totals).some(total => !Number.isSafeInteger(total))) {
+      return c.json({ error: 'TOTAL_OUT_OF_RANGE', message: 'Sales totals exceed the supported range' }, 422)
+    }
+    return c.json({
+      sales: rows, next: page.results.length > 50 ? rows[49].id : null, range: effective, through: day, totals,
+    } satisfies KhataHistory)
+  }
+  const { results } = await c.env.DB.prepare(`SELECT i.id,i.invoice_no AS invoiceNo,i.party_id AS customerId,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_name ELSE p.name END AS customerName,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_mobile ELSE p.mobile END AS customerMobile,
+      CASE WHEN sr.invoice_id IS NOT NULL THEN sr.customer_address ELSE p.address END AS customerAddress,
+      i.subtotal,i.discount,i.total,i.paid,i.due,i.payment_method AS paymentMethod,
+      i.status,i.biz_date AS bizDate,i.note,i.void_reason AS voidReason,
+      i.created_by AS createdBy,u.name AS actorName,i.created_at AS createdAt
+    ${where}
       AND (?=0 OR i.id<?)
     ORDER BY i.id DESC LIMIT 51`)
-    .bind(tenantId, Number(canAll), user!.id, day, date ?? null, date ?? null, partyId, partyId, q, q, q, q, cursor, cursor)
+    .bind(...params, cursor, cursor)
     .all<SaleSummary>()
   const rows = results.slice(0, 50)
   return c.json({ sales: rows, next: results.length > 50 ? rows[49].id : null })

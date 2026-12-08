@@ -1,7 +1,7 @@
 export const en = {
   signIn: 'Sign in', signOut: 'Sign out', login: 'Email or phone', password: 'Password', shopCode: 'Shop code',
   tenantAccount: 'Shop workspace', appAccount: 'Find your shop', adminAccount: 'Platform administration',
-  home: 'Home', sell: 'Sell', products: 'Products', reports: 'Reports', more: 'More', shops: 'Shops',
+  home: 'Home', sell: 'Sell', khata: 'Khata', products: 'Products', reports: 'Reports', more: 'More', shops: 'Shops',
   catalog: 'Catalog',
   parties: 'Customers & suppliers',
   expenses: 'Expenses',

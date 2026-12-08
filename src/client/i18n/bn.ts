@@ -3,7 +3,7 @@ import type { en } from './en'
 export const bn: typeof en = {
   signIn: 'সাইন ইন', signOut: 'সাইন আউট', login: 'ইমেইল অথবা ফোন', password: 'পাসওয়ার্ড', shopCode: 'দোকানের কোড',
   tenantAccount: 'দোকানের কর্মক্ষেত্র', appAccount: 'আপনার দোকান খুঁজুন', adminAccount: 'প্ল্যাটফর্ম প্রশাসন',
-  home: 'হোম', sell: 'বিক্রি', products: 'পণ্য', reports: 'প্রতিবেদন', more: 'আরও', shops: 'দোকান',
+  home: 'হোম', sell: 'বিক্রি', khata: 'খাতা', products: 'পণ্য', reports: 'প্রতিবেদন', more: 'আরও', shops: 'দোকান',
   catalog: 'ক্যাটালগ',
   parties: 'গ্রাহক ও সরবরাহকারী',
   expenses: 'খরচ',
