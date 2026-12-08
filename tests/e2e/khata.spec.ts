@@ -55,3 +55,78 @@ for (const recovery of ['reload', 'reopening the tab']) {
     await expect(page.getByRole('link', { name: new RegExp(name) })).toHaveCount(1)
   })
 }
+
+test('compresses a receipt photo and retries it independently of the saved sale', async ({ page }, info) => {
+  await page.goto('http://demo.localhost:5174')
+  await page.getByLabel('Email or phone').fill('owner@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('inventory-local-only')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('link', { name: 'Khata', exact: true }).click()
+  const photo = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 1600 })
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#f2e9d8'
+    context.fillRect(0, 0, 1200, 1600)
+    context.font = '60px cursive'
+    context.fillStyle = '#192939'
+    for (const [index, line] of ['Sellora receipt', 'Repair   125.00', 'Parts      50.00', 'Cash received   200.00'].entries()) {
+      context.fillText(line, 85, 450 + index * 145)
+    }
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  const route = '**/api/sales/*/attachments'
+  await page.route(route, request => request.abort(), { times: 1 })
+  await page.getByLabel('Add receipt photo').setInputFiles({
+    name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
+  })
+  await expect(page.getByAltText('Sale photos')).toBeVisible()
+  const name = 'Photo repair ' + crypto.randomUUID().slice(0, 8)
+  await page.getByLabel('Name or note').fill(name)
+  await page.getByLabel('Amount', { exact: true }).fill('175')
+  await page.getByRole('button', { name: 'Save sale' }).click()
+  await expect(page.getByText('Sale saved.', { exact: true })).toBeVisible()
+  const posted = page.waitForResponse(result => result.url().endsWith('/attachments'))
+  await page.getByRole('button', { name: 'Retry photos' }).click()
+  const response = await posted
+  expect(response.status(), await response.text()).toBe(201)
+  const { attachment } = await response.json()
+  expect(attachment.bytes).toBeLessThanOrEqual(50 * 1024)
+  await page.getByRole('link', { name: new RegExp(name) }).click()
+  await expect(page.getByAltText('Sale photos')).toBeVisible()
+  await expect.poll(() => page.getByAltText('Sale photos').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await page.screenshot({ path: info.outputPath('sale-photo.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Remove photo' }).click()
+  await page.getByLabel('Reason for removal').fill('Test remove')
+  await page.getByRole('button', { name: 'Remove photo' }).click()
+  await expect(page.getByAltText('Sale photos')).toHaveCount(0)
+})
+
+test('records the cash balance as customer due, including when received is zero', async ({ page }) => {
+  await page.goto('http://demo.localhost:5174')
+  await page.getByLabel('Email or phone').fill('owner@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('inventory-local-only')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('link', { name: 'Khata', exact: true }).click()
+  const customer = 'Khata due ' + crypto.randomUUID().slice(0, 8)
+  await page.evaluate(async name => {
+    const result = await fetch('/api/parties', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clientRef: crypto.randomUUID(), type: 'customer', customerCategory: 'b2c',
+        name, mobile: null, address: null, openingDue: 0 }),
+    })
+    if (result.status !== 201) throw new Error(await result.text())
+  }, customer)
+  for (const [received, paid, due] of [['100', 10000, 2000], ['0', 0, 12000]] as const) {
+    await page.getByLabel('Amount', { exact: true }).fill('120')
+    await page.getByLabel('Received', { exact: true }).fill(received)
+    await expect(page.getByRole('button', { name: 'Save sale' })).toBeDisabled()
+    await page.getByLabel('Search customers').fill(customer)
+    await page.getByRole('combobox', { name: 'Customer', exact: true }).selectOption({ label: customer })
+    const saved = page.waitForResponse(response =>
+      response.url().endsWith('/api/sales') && response.request().method() === 'POST')
+    await page.getByLabel('Received', { exact: true }).press('Enter')
+    const response = await saved
+    expect(response.status()).toBe(201)
+    expect(await response.json()).toMatchObject({ sale: { paid, due, customerName: customer } })
+  }
+})

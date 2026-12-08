@@ -17,6 +17,14 @@
 .khata-controls .button, .khata-payment .button { padding-inline: 9px; font-size: .85rem; }
 .khata .button[aria-pressed="true"] { background: var(--color-accent-soft); border-color: var(--color-brand); }
 .khata-short { color: var(--color-danger); }
+.khata select {
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-ground);
+  color: var(--color-ink);
+}
 .khata-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .khata-totals div { padding: 7px; border-radius: 10px; background: var(--color-ground); overflow-wrap: anywhere; }
 .khata-totals dt, .khata-list time, .khata-list small { color: var(--color-muted); font-size: .8rem; }

@@ -120,3 +120,9 @@ this before UI work so the app stays one system. Base direction: `plan.md §8`; 
 ## Daily khata (P6-S05)
 
 Khata opens from the shop navigation. The first card accepts an optional line name, amount, cash or digital payment, and an optional cash received amount. The second card shows period totals followed by sale rows, with voided rows struck through. The same cards and theme tokens work on mobile and desktop. Salesmen see their own sales today. Rows link to the existing sale detail, including receipt reprint.
+
+## Private sale photos (P6-S06)
+
+Khata previews up to two optional receipt photos. An upload starts after the sale is confirmed. POS offers the photo picker on its sale confirmation. Retry uses the same upload references and keeps the sale number. Sale detail shows thumbnails and opens each photo at full size through the sale-authorized API. Removal requires a reason, hides the image immediately, and preserves its audit history. The browser re-encodes photos to a maximum of 1024 px, aiming for 50 KB within a 100 KB server cap. Photo responses use private, no-store caching. To measure a tenant's retained storage, sum `sale_attachments.bytes` for that tenant, including removed photos because their objects are retained.
+
+When cash received is below the sale total, Khata shows the due amount and requires an active customer. Entering zero records the full total as due. Leaving Received blank records a fully paid sale.

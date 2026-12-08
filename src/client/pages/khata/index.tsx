@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { safeParse } from 'valibot'
 import { hasPermission } from '../../../shared/roles'
+import type { Party } from '../../../shared/parties'
 import { instantSaleName, newSale, recoverSale, saleRanges, type KhataHistory, type PaymentMethod, type Sale, type SaleRange } from '../../../shared/sales'
 import { Button, Empty, Field, Money } from '../../components/ui'
+import { PhotoRetry, SalePhotoPicker, uploadSalePhoto } from '../../components/sale-photos'
+import type { PhotoDraft } from '../../lib/image'
 import { api } from '../../lib/api'
 import { copy } from '../../lib/i18n'
 import { subscription, user, type SessionUser } from '../../lib/store'
@@ -19,7 +22,17 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [received, setReceived] = useState('')
+  const [customerId, setCustomerId] = useState<number | null>(null)
+  const [customerSearch, setCustomerSearch] = useState('')
+  const [customers, setCustomers] = useState<Party[]>([])
+  const [customerError, setCustomerError] = useState(false)
   const [method, setMethod] = useState<PaymentMethod>('cash')
+  const [photos, setPhotos] = useState<PhotoDraft[]>([])
+  const [processingPhoto, setProcessingPhoto] = useState(false)
+  const [photoSaleId, setPhotoSaleId] = useState<number>()
+  const [uploadingPhotos, setUploadingPhotos] = useState(false)
+  const photoWrite = useRef(false)
+  const photoIntent = useRef<string | null>(null)
   const [online, setOnline] = useState(navigator.onLine)
   const [pending, setPending] = useState<string | null>(null)
   const [storageError, setStorageError] = useState(false)
@@ -36,7 +49,45 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
   const activePage = useRef<AbortController | null>(null)
 
   const paisa = parseDecimal(amount, 2)
-  const change = parseDecimal(received, 2) - paisa
+  const cashReceived = method === 'cash' && received.trim() ? parseDecimal(received, 2) : null
+  const paid = cashReceived === null ? paisa : Math.min(cashReceived, paisa)
+  const due = paisa - paid
+  const change = cashReceived === null ? NaN : cashReceived - paisa
+  const needsCustomer = due > 0
+  const dueReady = !needsCustomer || Boolean(customerId)
+
+  useEffect(() => {
+    if (!needsCustomer) return
+    const controller = new AbortController()
+    setCustomerError(false)
+    const params = new URLSearchParams({ type: 'customer', q: customerSearch.trim() })
+    void api<{ parties: Party[] }>('/parties?' + params, { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setCustomers(result.parties.filter(party => party.isActive))
+    }, () => {
+      if (!controller.signal.aborted) setCustomerError(true)
+    })
+    return () => controller.abort()
+  }, [needsCustomer, customerSearch, online])
+
+  async function savePhotos(id: number, drafts: PhotoDraft[]) {
+    if (photoWrite.current || !drafts.length || !stillSignedIn()) return
+    photoWrite.current = true
+    setUploadingPhotos(true)
+    setPhotoSaleId(id)
+    try {
+      const remaining: PhotoDraft[] = []
+      for (const draft of drafts) {
+        if (!stillSignedIn()) return
+        try { await uploadSalePhoto(id, draft) }
+        catch { remaining.push(draft) }
+      }
+      setPhotos(remaining)
+      if (!remaining.length) setPhotoSaleId(undefined)
+    } finally {
+      photoWrite.current = false
+      setUploadingPhotos(false)
+    }
+  }
 
   function readIntent() {
     const ref = localStorage.getItem(key)
@@ -54,14 +105,22 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
       setPending(readIntent())
     })
     setNotice(sale ? 'saved' : undefined)
+    const ownsDraft = photoIntent.current === ref
+    if (ownsDraft) photoIntent.current = null
     if (sale) {
-      setName('')
-      setAmount('')
-      setReceived('')
-      setMethod('cash')
+      if (ownsDraft) {
+        setName('')
+        setAmount('')
+        setReceived('')
+        setMethod('cash')
+        setCustomerId(null)
+        setCustomerSearch('')
+        setCustomers([])
+      }
       listSession.current?.abort()
       setHistory(undefined)
       setRefresh(value => value + 1)
+      if (ownsDraft) await savePhotos(sale.id, photos)
     }
   }
 
@@ -171,11 +230,13 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
   }, [history, loadingMore, loadError])
 
   async function save() {
-    if (activeWrite.current || !writable || !navigator.onLine || pending || storageError || !stillSignedIn()) return
+    if (activeWrite.current || !writable || !navigator.onLine || pending || storageError ||
+      processingPhoto || photoSaleId || !dueReady || !stillSignedIn()) return
     const clientRef = crypto.randomUUID()
     const parsed = safeParse(newSale, {
       clientRef, lines: [{ variantId: null, name: name.trim() || instantSaleName, quantity: 1000, unitPrice: paisa }],
-      discount: 0, subtotal: paisa, total: paisa, due: 0, paid: paisa, paymentMethod: method,
+      customerId: needsCustomer ? customerId : null,
+      discount: 0, subtotal: paisa, total: paisa, due, paid, paymentMethod: paid > 0 ? method : null,
     })
     if (!parsed.success) {
       setNotice('invalid')
@@ -205,6 +266,7 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
       return
     }
     setPending(clientRef)
+    photoIntent.current = clientRef
     setNotice(undefined)
     try {
       const { sale } = await api<{ sale: Sale }>('/sales', { method: 'POST', body: parsed.output })
@@ -234,17 +296,37 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
             <Button aria-pressed={method === 'digital'} onClick={() => setMethod('digital')}>{text.digital}</Button>
           </div>
           {method === 'cash' && Number.isFinite(change) && <output class={change < 0 ? 'khata-short' : undefined}>
-            {change < 0 ? text.short : text.change} <Money paisa={Math.abs(change)} />
+            {change < 0 ? text.due : text.change} <Money paisa={Math.abs(change)} />
           </output>}
         </div>
+        {needsCustomer && <>
+          <Field label={text.customerSearch} type="search" value={customerSearch} onInput={event => {
+            setCustomerSearch(event.currentTarget.value)
+            setCustomerId(null)
+            setCustomers([])
+          }} />
+          <label class="field"><span>{text.customer}</span>
+            <select required value={customerId ?? ''} onChange={event => setCustomerId(Number(event.currentTarget.value) || null)}>
+              <option value="">{text.chooseCustomer}</option>
+              {customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+            </select>
+          </label>
+          {customerError && <p role="alert">{text.customerError}</p>}
+        </>}
+        {!photoSaleId && <SalePhotoPicker drafts={photos} onChange={setPhotos} onProcessing={setProcessingPhoto}
+          disabled={busy || Boolean(pending) || !online} />}
       </fieldset>
+      {photoSaleId && !uploadingPhotos && <PhotoRetry busy={!online || busy}
+        onRetry={() => void savePhotos(photoSaleId, photos)}
+        onDiscard={() => { setPhotos([]); setPhotoSaleId(undefined) }} />}
       {!online && <p role="status">{common.offline}</p>}
       {notice && <p role={notice === 'saved' ? 'status' : 'alert'}>{text[notice]}</p>}
       {storageError && <p role="alert">{text.storage}</p>}
       {pending ? <div class="khata-controls">
         <Button disabled={busy || !online} onClick={() => void recover(pending)}>{text.check}</Button>
         <Button disabled={busy || !online} onClick={() => void recover(pending, true)}>{text.discard}</Button>
-      </div> : <Button class="primary" type="submit" disabled={busy || !online || storageError}>{text.save}</Button>}
+      </div> : <Button class="primary" type="submit"
+        disabled={busy || !online || storageError || processingPhoto || Boolean(photoSaleId) || !dueReady}>{text.save}</Button>}
     </form>}
     <section class="khata-card">
       <h3>{text.sales}</h3>

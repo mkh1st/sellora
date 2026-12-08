@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { useLocation } from 'preact-iso'
 import { safeParse } from 'valibot'
 import { hasPermission } from '../../../shared/roles'
+import type { SalePhoto } from '../../../shared/sale-photos'
+import { SalePhotoStrip } from '../../components/sale-photos'
 import { recoverSale, type Sale, type SaleReceiptShop, type SaleSummary } from '../../../shared/sales'
 import { Button, Empty, Field, Money, Sheet } from '../../components/ui'
 import { api, ApiError } from '../../lib/api'
@@ -12,7 +14,8 @@ import './sales.css'
 
 type Intent = { action: 'void'; clientRef: string; saleId: number; hash: string }
 type History = { sales: SaleSummary[]; next: number | null }
-type SaleDetail = { sale: Sale; receipt: SaleReceiptShop }
+type SaleDetail = { sale: Sale; receipt: SaleReceiptShop; attachments?: SalePhoto[] }
+const emptyPhotos: SalePhoto[] = []
 type Recovery = { sale: Sale | null; receipt?: SaleReceiptShop; cancelled?: boolean }
 type NoticeKey = keyof ReturnType<typeof salesCopy>
 
@@ -117,7 +120,10 @@ function SalesPage({ actor, id }: { actor: SessionUser; id?: string }) {
     setChecked(false)
     setVoiding(false)
     if (outcome.sale && outcome.receipt) {
-      setDetail({ sale: outcome.sale, receipt: outcome.receipt })
+      setDetail(current => ({
+        sale: outcome.sale!, receipt: outcome.receipt!,
+        attachments: current?.sale.id === outcome.sale!.id ? current.attachments : undefined,
+      }))
       setRefresh(value => value + 1)
     } else {
       setNotice('discarded')
@@ -266,6 +272,8 @@ function SalesPage({ actor, id }: { actor: SessionUser; id?: string }) {
         </li>)}
       </ul>
 
+      <SalePhotoStrip key={sale.id} saleId={sale.id} initial={detail!.attachments ?? emptyPhotos}
+        editable={writable && sale.status === 'done'} />
       <div class="sales-actions-row">
         <a class="button" href={`/print/${sale.id}`}>{text.reprint}</a>
         {canVoid && sale.status === 'done' && sale.paid === 0 &&

@@ -6,12 +6,16 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, { method = 'GET', body, signal }: { method?: string; body?: object; signal?: AbortSignal } = {}): Promise<T> {
+export async function api<T>(path: string, { method = 'GET', body, signal, headers }: {
+  method?: string; body?: object; signal?: AbortSignal; headers?: Record<string, string>
+} = {}): Promise<T> {
+  const blob = body instanceof Blob ? body : null
   const response = await fetch(`/api${path}`, {
     method,
     signal,
     cache: 'no-store',
-    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    headers: { ...(body && { 'Content-Type': blob?.type || 'application/json' }), ...headers },
+    ...(body && { body: blob ?? JSON.stringify(body) }),
   })
   const status = response.headers.get('X-Subscription')
   if (status || (response.ok && path === '/auth/me')) subscription.value = status

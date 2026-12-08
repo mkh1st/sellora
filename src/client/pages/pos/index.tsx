@@ -8,6 +8,7 @@ import { newProduct, type Product } from '../../../shared/products'
 import { hasPermission } from '../../../shared/roles'
 import { grossSaleLine, recoverSale, type PaymentMethod, type PosCatalogItem, type PosCatalogResponse, type Sale, type SaleReceiptShop } from '../../../shared/sales'
 import { Scanner } from '../../components/Scanner'
+import { SalePhotoStrip } from '../../components/sale-photos'
 import { Button, Empty, Field, Money, Sheet, Toast } from '../../components/ui'
 import { api, ApiError } from '../../lib/api'
 import { addToCart, cart, cartTotals, clearCart, loadCart, removeCartLine, restoreCartLine, setCartDiscount, setCartNote, updateCartLine, type CartLine } from '../../lib/cart'
@@ -696,6 +697,8 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
           {receiptResult.change > 0 && <div><dt>{text.change}</dt><dd><Money paisa={receiptResult.change} /></dd></div>}
           {receiptResult.sale.due > 0 && <div><dt>{text.due}</dt><dd><Money paisa={receiptResult.sale.due} /></dd></div>}
         </dl>
+        <SalePhotoStrip key={receiptResult.sale.id} saleId={receiptResult.sale.id}
+          editable={writable && receiptResult.sale.status === 'done'} />
         <div class="sheet-actions">
           <a class="button" href={`/print/${receiptResult.sale.id}`}>{text.printReceipt}</a>
           <Button class="primary" onClick={() => setReceiptResult(null)}>{text.newSale}</Button>

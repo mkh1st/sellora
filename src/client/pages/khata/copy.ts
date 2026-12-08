@@ -2,7 +2,9 @@ import { language } from '../../lib/i18n'
 
 const en = {
   instant: 'Instant sale', name: 'Name or note (optional)', amount: 'Amount', received: 'Received',
-  payment: 'Payment method', cash: 'Cash', digital: 'Digital', change: 'Change', short: 'Short by',
+  payment: 'Payment method', cash: 'Cash', digital: 'Digital', change: 'Change',
+  customerSearch: 'Search customers', customer: 'Customer', chooseCustomer: 'Choose a customer for this due',
+  customerError: 'Customers could not be loaded.',
   save: 'Save sale', saved: 'Sale saved.', invalid: 'Enter a valid name and a positive amount with up to two decimal places.',
   storage: 'Sale recovery storage is unavailable. Reload this page before saving.',
   pending: 'The sale result is unknown. Check it before entering another sale.',
@@ -14,7 +16,9 @@ const en = {
 
 const bn: typeof en = {
   instant: 'তাৎক্ষণিক বিক্রি', name: 'নাম বা বিবরণ (ঐচ্ছিক)', amount: 'টাকার পরিমাণ', received: 'পেয়েছি',
-  payment: 'পরিশোধের মাধ্যম', cash: 'নগদ', digital: 'ডিজিটাল', change: 'ফেরত', short: 'কম আছে',
+  payment: 'পরিশোধের মাধ্যম', cash: 'নগদ', digital: 'ডিজিটাল', change: 'ফেরত',
+  customerSearch: 'গ্রাহক খুঁজুন', customer: 'গ্রাহক', chooseCustomer: 'এই বাকির জন্য গ্রাহক বেছে নিন',
+  customerError: 'গ্রাহকের তালিকা লোড করা যায়নি।',
   save: 'বিক্রি সংরক্ষণ করুন', saved: 'বিক্রি সংরক্ষিত হয়েছে।', invalid: 'সঠিক নাম এবং সর্বোচ্চ দুই দশমিক ঘরসহ ধনাত্মক পরিমাণ দিন।',
   storage: 'বিক্রি উদ্ধারের জন্য তথ্য রাখা যাচ্ছে না। সংরক্ষণের আগে পেজটি রিলোড করুন।',
   pending: 'বিক্রিটি সংরক্ষিত হয়েছে কি না জানা যায়নি। নতুন বিক্রির আগে দেখে নিন।',

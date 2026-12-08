@@ -1,6 +1,9 @@
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { safeParse } from 'valibot'
+import { catalogReference } from '../../shared/catalog'
+import { imageInfo } from '../../shared/logo'
+import { salePhotoBytes, salePhotoSide, type SalePhoto } from '../../shared/sale-photos'
 import { hasPermission } from '../../shared/roles'
 import { grossSaleLine, maxSaleTotal, newSale, recoverSale, saleRanges, voidSale,
   type KhataHistory, type KhataSale, type Sale, type SaleInput, type SaleLine, type SaleRange, type SaleReceiptShop, type SaleSummary } from '../../shared/sales'
@@ -48,6 +51,10 @@ const notVoidable = { error: 'SALE_NOT_VOIDABLE', message: 'This sale cannot be 
 const denied = { error: 'FORBIDDEN', message: 'Permission denied' }
 const limit = bodyLimit({ maxSize: 32 * 1024, onError: c => c.json(invalid, 413) })
 const idOf = (value: string) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : 0
+const photoFields = 'id, bytes, width, height'
+const photoTooLarge = { error: 'ATTACHMENT_TOO_LARGE', message: 'Photo exceeds 100 KB' }
+const photoLimit = { error: 'ATTACHMENT_LIMIT', message: 'A sale can have up to two photos' }
+const photoBody = bodyLimit({ maxSize: salePhotoBytes, onError: c => c.json(photoTooLarge, 413) })
 const quoted = (field: string) => `json_extract(e.value,'$.${field}')`
 function validDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
@@ -60,7 +67,8 @@ export const sales = new Hono<App>()
 sales.use('*', can('pos.sell'), async (c, next) => {
   if (c.req.method === 'POST') {
     if (c.req.header('Origin') !== new URL(c.req.url).origin) return c.json(denied, 403)
-    if (c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return c.json(invalid, 400)
+    const isPhotoUpload = /\/\d+\/attachments$/.test(c.req.path)
+    if (!isPhotoUpload && c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return c.json(invalid, 400)
   }
   await next()
 })
@@ -288,7 +296,143 @@ sales.get('/:id', async c => {
   const id = idOf(c.req.param('id'))
   if (!id) return c.json(invalid, 400)
   const found = await findSale(c, id)
-  return found ? c.json(found) : c.notFound()
+  if (!found) return c.notFound()
+  const photos = await c.env.DB.prepare(`SELECT ${photoFields} FROM sale_attachments
+    WHERE tenant_id=? AND invoice_id=? AND removed_at IS NULL ORDER BY id`).bind(c.var.tenantId, id).all<SalePhoto>()
+  return c.json({ ...found, attachments: photos.results })
+})
+
+function photoSale(c: Context<App>, id: number, day: string) {
+  return c.env.DB.prepare(`SELECT i.status FROM invoices i
+    JOIN users u ON u.tenant_id=i.tenant_id AND u.id=?2 AND u.is_active=1
+    WHERE i.tenant_id=?1 AND i.id=?3 AND i.type='sale'
+      AND (u.role IN ('shop_admin','manager') OR (u.role='salesman' AND i.created_by=u.id AND i.biz_date=?4))`)
+    .bind(c.var.tenantId, c.var.user!.id, id, day)
+}
+
+function photoWriteGuard(c: Context<App>, id: number, day: string) {
+  return c.env.DB.prepare(`INSERT INTO rejected_business_actions(reason)
+    SELECT 'sale photo access changed' WHERE NOT EXISTS (
+      SELECT 1 FROM invoices i JOIN users u ON u.tenant_id=i.tenant_id AND u.id=?2
+      WHERE i.tenant_id=?1 AND i.id=?3 AND i.type='sale' AND i.status='done'
+        AND (u.role IN ('shop_admin','manager') OR (u.role='salesman' AND i.created_by=u.id AND i.biz_date=?4))
+    )`).bind(c.var.tenantId, c.var.user!.id, id, day)
+}
+
+sales.post('/:id/attachments', photoBody, async c => {
+  const id = idOf(c.req.param('id'))
+  const ref = safeParse(catalogReference, c.req.header('X-Client-Ref'))
+  if (!id || !ref.success) return c.json(invalid, 400)
+  const { DB: db, BUCKET: bucket } = c.env
+  const { tenantId, tenant, user } = c.var
+  const day = businessDay(tenant!)
+  const sale = await photoSale(c, id, day.day).first<{ status: string }>()
+  if (!sale) return c.notFound()
+  if (sale.status !== 'done') return c.json(changed, 409)
+  const body = await c.req.arrayBuffer().catch(() => null)
+  if (!body) return c.json(invalid, 400)
+  if (body.byteLength > salePhotoBytes) return c.json(photoTooLarge, 413)
+  const info = imageInfo(new Uint8Array(body))
+  const declared = c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase()
+  if (!info || info.type !== declared || !info.width || !info.height ||
+    info.width > salePhotoSide || info.height > salePhotoSide) return c.json(invalid, 400)
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', body)),
+    byte => byte.toString(16).padStart(2, '0')).join('')
+  type PhotoReplay = SalePhoto & { invoiceId: number; hash: string; removedAt: number | null }
+  const replay = () => db.prepare(`SELECT ${photoFields},invoice_id AS invoiceId,request_hash AS hash,removed_at AS removedAt
+    FROM sale_attachments WHERE tenant_id=? AND created_by=? AND client_ref=?`)
+    .bind(tenantId, user!.id, ref.output).first<PhotoReplay>()
+  function replayResponse(row: PhotoReplay) {
+    if (row.invoiceId !== id || row.hash !== hash || row.removedAt !== null) return c.json(conflict, 409)
+    return c.json({ attachment: { id: row.id, bytes: row.bytes, width: row.width, height: row.height } })
+  }
+  const existing = await replay()
+  if (existing) return replayResponse(existing)
+  const allowance = await db.prepare(`INSERT INTO sale_photo_upload_windows(tenant_id,user_id,minute,attempts)
+      VALUES(?,?,unixepoch()/60,1)
+    ON CONFLICT(tenant_id,user_id) DO UPDATE SET minute=excluded.minute,
+      attempts=CASE WHEN minute=excluded.minute THEN attempts+1 ELSE 1 END
+    WHERE minute<>excluded.minute OR attempts<20 RETURNING attempts`)
+    .bind(tenantId, user!.id).first()
+  if (!allowance) return c.json({ error: 'RATE_LIMITED', message: 'Try again in a minute' }, 429)
+  const ext = info.type === 'image/jpeg' ? 'jpg' : info.type.slice(6)
+  const key = `tenants/${tenantId}/sales/${id}/${crypto.randomUUID()}.${ext}`
+  try {
+    await bucket.put(key, body, { httpMetadata: { contentType: info.type } })
+  } catch (error) {
+    await bucket.delete(key).catch(() => undefined)
+    throw error
+  }
+  try {
+    const [, , inserted] = await db.batch([
+      accessGuard(c, day),
+      photoWriteGuard(c, id, day.day),
+      db.prepare(`INSERT INTO sale_attachments(tenant_id,invoice_id,r2_key,content_type,bytes,width,height,
+        client_ref,request_hash,created_by) VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING ${photoFields}`)
+        .bind(tenantId, id, key, info.type, body.byteLength, info.width, info.height, ref.output, hash, user!.id),
+      db.prepare(`INSERT INTO audit_logs(tenant_id,user_id,action,entity,entity_id)
+        SELECT tenant_id,created_by,'sale.attachment.add','sale_attachment',id
+        FROM sale_attachments WHERE tenant_id=? AND r2_key=?`).bind(tenantId, key),
+    ])
+    return c.json({ attachment: inserted.results[0] as SalePhoto }, 201)
+  } catch (error) {
+    // Confirm whether D1 committed before deleting an object after an ambiguous failure.
+    const saved = await db.prepare(`SELECT ${photoFields} FROM sale_attachments WHERE tenant_id=? AND r2_key=?`)
+      .bind(tenantId, key).first<SalePhoto>()
+    if (saved) return c.json({ attachment: saved })
+    await bucket.delete(key).catch(() => undefined)
+    const raced = await replay()
+    if (raced) return replayResponse(raced)
+    if (error instanceof Error && error.message.includes('sale attachment limit')) return c.json(photoLimit, 409)
+    throw error
+  }
+})
+
+sales.get('/:id/attachments/:aid', async c => {
+  const id = idOf(c.req.param('id'))
+  const aid = idOf(c.req.param('aid'))
+  const { tenantId, tenant } = c.var
+  if (!id || !aid || !await photoSale(c, id, bizDate(tenant!)).first()) return c.notFound()
+  const photo = await c.env.DB.prepare(`SELECT r2_key AS key,content_type AS type FROM sale_attachments
+    WHERE tenant_id=? AND invoice_id=? AND id=? AND removed_at IS NULL`)
+    .bind(tenantId, id, aid).first<{ key: string; type: string }>()
+  if (!photo) return c.notFound()
+  const object = await c.env.BUCKET.get(photo.key)
+  if (!object) return c.notFound()
+  return c.body(object.body, 200, {
+    'Content-Type': photo.type, 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store',
+    'Content-Security-Policy': "sandbox; default-src 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+  })
+})
+
+sales.post('/:id/attachments/:aid/remove', limit, async c => {
+  const id = idOf(c.req.param('id'))
+  const aid = idOf(c.req.param('aid'))
+  const payload = await c.req.json<{ reason?: unknown }>().catch(() => null)
+  const reason = typeof payload?.reason === 'string' ? payload.reason.trim() : ''
+  if (!id || !aid || !reason || reason.length > 500) return c.json(invalid, 400)
+  const { tenantId, tenant, user } = c.var
+  const day = businessDay(tenant!)
+  const sale = await photoSale(c, id, day.day).first<{ status: string }>()
+  if (!sale) return c.notFound()
+  if (sale.status !== 'done') return c.json(changed, 409)
+  const db = c.env.DB
+  const [, , updated] = await db.batch([
+    accessGuard(c, day),
+    photoWriteGuard(c, id, day.day),
+    db.prepare(`UPDATE sale_attachments SET removed_by=?,removed_at=unixepoch(),remove_reason=?
+      WHERE tenant_id=? AND invoice_id=? AND id=? AND removed_at IS NULL RETURNING id`)
+      .bind(user!.id, reason, tenantId, id, aid),
+    db.prepare(`INSERT INTO audit_logs(tenant_id,user_id,action,entity,entity_id,data)
+      SELECT ?,?,'sale.attachment.remove','sale_attachment',?,json_object('reason',?) WHERE changes()=1`)
+      .bind(tenantId, user!.id, aid, reason),
+  ])
+  if (updated.results.length) return c.json({ removed: true })
+  const removed = await db.prepare(`SELECT id FROM sale_attachments
+    WHERE tenant_id=? AND invoice_id=? AND id=? AND removed_by=? AND remove_reason=?`)
+    .bind(tenantId, id, aid, user!.id, reason).first()
+  return removed ? c.json({ removed: true }) : c.notFound()
 })
 
 sales.post('/:id/void', can('pos.void'), limit, async c => {
