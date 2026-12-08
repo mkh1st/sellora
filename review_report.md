@@ -119,3 +119,41 @@ Fixed all open Phase P6 findings across `P6-S01`, `P6-S02`, and `P6-S03`:
   - `npx vitest run --no-file-parallelism`: **26/26 files, 135/135 tests passed**.
   - Chromium Playwright (`tests/e2e/pos.spec.ts`, `tests/e2e/print.spec.ts`, `tests/e2e/sales.spec.ts` at `375x812` mobile and `1280x800` desktop): **10/10 passed**, asserting quick-add lost-response recovery across reload/edits with zero duplicates, CSSOM `@page` sizes (`58mm 297mm`, `80mm 297mm`, `a4`), PDF `MediaBox` widths for `58mm`/`80mm`/`A4`, and historical reprint immutability.
   - `npm run build`: **passed** (`index-BYsMspuf.js` `17.17 kB` gz, `pos-Do4bPEUn.js` `10.11 kB` gz, `print-DJldipIm.js` `2.69 kB` gz, `index-B8jPBLzt.css` `4.17 kB` gz). Android emulator was not run.
+
+
+## 2026-12-08 — Phase P8 independent review (P8-S01 & P8-S02)
+
+Reviewed commits `5872a33` (`[P8-S01] Dashboard (today at a glance)`) and `e14fd1e` (`[P8-S02] Reports: daily, monthly, yearly + due, stock value, top products, CSV`) against `plan.md` §§5–10 and change requests `CR-004`, `CR-008`, `CR-010`, and `CR-012`.
+
+### P8-S01 — Dashboard (recommended, fixed)
+
+- **Duplicate unpaid-sale label fixed (`src/client/pages/dashboard.tsx`):** Fully unpaid credit sales (`paymentMethod === null`, `due > 0`) previously rendered `Due · Due ৳…` in `.dash-sale-meta`. Updated the metadata formatting so `paymentMethod === null` renders `Due ৳…` once without duplication.
+- **SQLite overflow safety (`src/worker/routes/reports.ts`):** Extended `dashboard.onError` to map SQLite `integer overflow` errors alongside `AggregateOverflowError` to HTTP `422 AGGREGATE_OVERFLOW`.
+- **Timezone coverage (`tests/worker/dashboard.test.ts`):** Added a multi-timezone test (`Pacific/Kiritimati` vs `Pacific/Niue` on tenant 2) verifying `GET /api/dashboard` computes `bizDate` in each tenant's configured timezone.
+
+### P8-S02 — Reports (required, fixed)
+
+- **Session-scoped report state (`src/client/pages/reports/index.tsx`, CR-008):** Wrapped `ReportsView` with `key={`${actor.tenantId}:${actor.id}:${actor.role}`}` keyed off `user.value` so any tenant/user/role transition discards cached report state.
+- **Tenant `bizDate` defaults instead of hardcoded `Asia/Dhaka` (`src/client/pages/reports/index.tsx`):** Removed hardcoded `dhakaToday()`, initialized Summary and Top Products queries without hardcoded dates so the server resolves the tenant's `bizDate`, validated Top Products with `topProductsQuerySchema`, and disabled preset buttons until `anchorDay` loads.
+- **Invalid-range CSV export guard (`src/client/pages/reports/index.tsx`):** Computed `canExportCsv` from the active tab's Valibot schema and rendered a disabled `<Button>` instead of a `<a download>` link whenever the active date range is invalid or uninitialized.
+- **Pagination race and error handling (`src/client/pages/reports/index.tsx`):** Guarded `loadMoreDues` and `loadMoreStock` with `AbortController` refs (aborted on filter/tab change), in-flight `dueLoadingMore` / `stockLoadingMore` flags, and error state propagation.
+- **Nullable `sale_unit_id` join & bounded CSV disclosure (`src/worker/routes/reports.ts`):** Switched `computeStockValue` (`sale_unit_id`) to `LEFT JOIN catalog_items` with `coalesce(su.name, '')`, used `coalesce(su.name, ii.base_unit_name)` in `computeTopProducts`, mapped SQLite `integer overflow` to HTTP `422 AGGREGATE_OVERFLOW` in `reports.onError`, and added `X-CSV-Truncated: true` + `X-CSV-Row-Limit: 500` headers when bounded `due` or `stock-value` CSV exports have additional pages.
+- **Expanded worker & E2E coverage (`tests/worker/reports.test.ts`, `tests/e2e/reports.spec.ts`):** Expanded Tenant 2 shadow rows across `catalog_items`, `products`, `product_variants`, `invoice_items`, `expenses`, `stock_movements`, and `due_transactions` on the golden dates; added tests for `biz_date` vs UTC `created_at` bucketing, tenant-timezone query defaults (`Pacific/Kiritimati` vs `Pacific/Niue`), `422 AGGREGATE_OVERFLOW`, `X-CSV-Truncated` absence on small exports, and Playwright E2E verification that an invalid range disables `Export CSV` and shows an alert.
+
+### Independent mutation checks (all observed RED, then restored)
+
+1. **P8-S01 void exclusion:** Removed `AND status='done'` from `dashboard` sales query → `tests/worker/dashboard.test.ts` failed `2/5` (`salesCount: 4` vs `3`, `salesTotal: 6500` vs `1500`); restored.
+2. **P8-S01 salesman profit hiding:** Injected `grossProfit: 0` into `OwnDashboardData.today` → `tests/worker/dashboard.test.ts` failed `1/5` on exact `OwnDashboardData` projection check; restored.
+3. **P8-S02 discount double-counting:** Changed `grossProfitBig` to `b.salesTotal - b.salesDiscount - b.knownCogs` → `tests/worker/reports.test.ts` failed `1/5` (`grossProfit: 840` vs `870`, `netProfit: -410` vs `-380`); restored.
+4. **P8-S02 void exclusion:** Removed `AND status='done'` from `computeSummary` sales query → `tests/worker/reports.test.ts` failed `1/5` (`salesCount: 5` vs `4`, `salesTotal: 9970` vs `970`); restored.
+5. **P8-S02 permission guard:** Removed `can('reports.view')` from `reports.use('*')` → `tests/worker/reports.test.ts` failed `1/5` (`500` vs `401` on unauthenticated route); restored.
+6. **P8-S02 tenant isolation:** Removed `tenant_id=? AND` from `computeSummary` `expenses` query → `tests/worker/reports.test.ts` failed `1/5` (`expensesTotal: 100749` vs `750`, `expensesCount: 4` vs `3`); restored.
+
+### Verification after final edits
+
+- **T3 (`npm run check` — `tsc --noEmit` + parallel Workerd Vitest):** **28/28 files, 145/145 tests passed**.
+- **T5 (`npx vitest run --no-file-parallelism` — serial Workerd Vitest):** **28/28 files, 145/145 tests passed**.
+- **T4 Chromium Playwright (`tests/e2e/dashboard.spec.ts`, `tests/e2e/reports.spec.ts` at `375x812` mobile and `1280x800` desktop):** **8/8 passed**.
+- **`npm run build`:** Passed (`index-DOWafJLy.js` `17.17 kB` gz ≤ 60 kB budget, `dashboard-CHP90X3q.js` `2.47 kB` gz, `reports-DKpOJQIo.js` `6.41 kB` gz, `index-Bv80szTt.css` `4.43 kB` gz ≤ 15 kB budget).
+- **Security gate (plan §10, checks 1–10):** Verified tenant-scoped SQL, fail-closed `reports.view` / `reports.ownToday` / `cost.view` enforcement, Valibot input bounds (`summaryQuerySchema`, `dueQuerySchema`, `stockValueQuerySchema`, `topProductsQuerySchema`), BigInt overflow bounds (`422 AGGREGATE_OVERFLOW`), formula-safe CSV cells, `no-store` / `nosniff`, and JSX escaping.
+- **Not verified:** Android emulator run (deferred to P9-S01); `P0-S04*` required auth review and `CR-006` remain open; `P0-S01` and `P3-S03` recommended reviews remain pending.

@@ -177,6 +177,26 @@ test('flags incomplete COGS when custom item with unknown cost is sold today', a
   expect(body.today.unknownCostLineCount).toBe(1)
 })
 
+test('uses each tenant configured timezone for bizDate', async () => {
+  const kiritimati = bizDate({ timezone: 'Pacific/Kiritimati' })
+  const niue = bizDate({ timezone: 'Pacific/Niue' })
+  expect(kiritimati).not.toBe(niue)
+
+  await env.DB.prepare("UPDATE tenants SET timezone='Pacific/Kiritimati' WHERE id=2").run()
+  const otherOwner = await login('owner', 'http://other.localhost')
+  const kiritimatiRes = await dashReq(otherOwner, 'http://other.localhost')
+  expect(kiritimatiRes.status).toBe(200)
+  const kiritimatiBody = await kiritimatiRes.json<ShopDashboardData>()
+  expect(kiritimatiBody.bizDate).toBe(kiritimati)
+
+  await env.DB.prepare("UPDATE tenants SET timezone='Pacific/Niue' WHERE id=2").run()
+  const niueRes = await dashReq(otherOwner, 'http://other.localhost')
+  expect(niueRes.status).toBe(200)
+  const niueBody = await niueRes.json<ShopDashboardData>()
+  expect(niueBody.bizDate).toBe(niue)
+  expect(niueBody.bizDate).not.toBe(kiritimatiBody.bizDate)
+})
+
 test('enforces auth, role scope, and tenant status gates', async () => {
   expect((await dashReq(undefined)).status).toBe(401)
   expect((await dashReq(admin, 'http://admin.localhost')).status).toBe(403)

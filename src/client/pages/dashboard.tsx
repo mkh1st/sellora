@@ -222,9 +222,12 @@ function DashboardView({ actor }: { actor: SessionUser }) {
             <span class="dash-sale-meta">
               <Money paisa={sale.total} />
               <small>
-                {sale.paymentMethod === 'digital' ? text.digital : sale.paymentMethod === 'cash' ? text.cash : text.due}
-                {sale.due > 0 ? ` · ${text.due} ` : ''}
-                {sale.due > 0 && <Money paisa={sale.due} />}
+                {sale.paymentMethod === null
+                  ? <>{text.due} <Money paisa={sale.due} /></>
+                  : <>
+                      {sale.paymentMethod === 'digital' ? text.digital : text.cash}
+                      {sale.due > 0 && <> · {text.due} <Money paisa={sale.due} /></>}
+                    </>}
               </small>
             </span>
           </a>

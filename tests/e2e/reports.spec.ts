@@ -116,6 +116,15 @@ test('owner views summary, SVG chart, dues, stock value, top products, CSV expor
   await expect(page.locator('.rep-table tbody tr').first()).toBeVisible()
   await page.getByLabel('Group').selectOption('day')
 
+  // Invalid date range disables Export CSV and shows validation error
+  const fromInput = page.getByLabel('From')
+  const prevFrom = await fromInput.inputValue()
+  await fromInput.fill('2099-12-31')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Export CSV', exact: true })).toBeDisabled()
+  await fromInput.fill(prevFrom)
+  await expect(page.getByRole('link', { name: 'Export CSV', exact: true })).toBeVisible()
+
   await page.screenshot({ path: testInfo.outputPath('reports-summary.png'), fullPage: true })
 
   // Dues tab + formula-safe CSV download

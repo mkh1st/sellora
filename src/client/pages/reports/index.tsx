@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { safeParse } from 'valibot'
 import type { CatalogItem } from '../../../shared/catalog'
 import {
-  formatDecimalQ3, summaryQuerySchema,
+  formatDecimalQ3, summaryQuerySchema, topProductsQuerySchema,
   type DueReportResponse, type DueReportType, type ReportGroup, type ReportSummaryResponse,
   type StockValueResponse, type TopProductSort, type TopProductsResponse,
 } from '../../../shared/reports'
 import { Button, Empty, Field, Money } from '../../components/ui'
 import { api } from '../../lib/api'
 import { copy } from '../../lib/i18n'
+import { user } from '../../lib/store'
 import { SummaryBarChart } from './chart'
 import { reportsCopy } from './copy'
 import './reports.css'
@@ -20,20 +21,21 @@ function shiftIsoDate(iso: string, days: number) {
   return date.toISOString().slice(0, 10)
 }
 
-function dhakaToday() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date())
+export default function Reports({ path: _path }: { path?: string }) {
+  const actor = user.value
+  return actor ? <ReportsView key={`${actor.tenantId}:${actor.id}:${actor.role}`} /> : null
 }
 
-export default function Reports({ path: _path }: { path?: string }) {
+function ReportsView() {
   const text = reportsCopy()
   const shared = copy.value
-  const initialDay = dhakaToday()
 
   const [tab, setTab] = useState<Tab>('summary')
+  const [anchorDay, setAnchorDay] = useState('')
 
   // Summary state
-  const [from, setFrom] = useState(initialDay)
-  const [to, setTo] = useState(initialDay)
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const [group, setGroup] = useState<ReportGroup>('day')
   const [summary, setSummary] = useState<ReportSummaryResponse>()
   const [summaryErr, setSummaryErr] = useState('')
@@ -44,6 +46,8 @@ export default function Reports({ path: _path }: { path?: string }) {
   const [dueData, setDueData] = useState<DueReportResponse>()
   const [dueErr, setDueErr] = useState(false)
   const [dueAttempt, setDueAttempt] = useState(0)
+  const [dueLoadingMore, setDueLoadingMore] = useState(false)
+  const dueMoreAbort = useRef<AbortController | null>(null)
 
   // Stock value state
   const [categories, setCategories] = useState<CatalogItem[]>([])
@@ -51,10 +55,12 @@ export default function Reports({ path: _path }: { path?: string }) {
   const [stockData, setStockData] = useState<StockValueResponse>()
   const [stockErr, setStockErr] = useState(false)
   const [stockAttempt, setStockAttempt] = useState(0)
+  const [stockLoadingMore, setStockLoadingMore] = useState(false)
+  const stockMoreAbort = useRef<AbortController | null>(null)
 
   // Top products state
-  const [topFrom, setTopFrom] = useState(() => initialDay.slice(0, 7) + '-01')
-  const [topTo, setTopTo] = useState(initialDay)
+  const [topFrom, setTopFrom] = useState('')
+  const [topTo, setTopTo] = useState('')
   const [topSort, setTopSort] = useState<TopProductSort>('revenue')
   const [topData, setTopData] = useState<TopProductsResponse>()
   const [topErr, setTopErr] = useState('')
@@ -63,17 +69,30 @@ export default function Reports({ path: _path }: { path?: string }) {
   // Load summary
   useEffect(() => {
     if (tab !== 'summary') return
-    const check = safeParse(summaryQuerySchema, { from, to, group })
-    if (!check.success) {
-      setSummaryErr(text.invalidRange)
-      return
+    const uninitialized = !from && !to
+    if (!uninitialized) {
+      const check = safeParse(summaryQuerySchema, { from, to, group })
+      if (!check.success) {
+        setSummaryErr(text.invalidRange)
+        return
+      }
     }
     const controller = new AbortController()
     setSummaryErr('')
-    const qs = new URLSearchParams({ from, to, group })
+    const qs = new URLSearchParams(uninitialized ? { group } : { from, to, group })
     void api<ReportSummaryResponse>(`/reports/summary?${qs}`, { signal: controller.signal })
       .then(res => {
-        if (!controller.signal.aborted) setSummary(res)
+        if (controller.signal.aborted) return
+        setSummary(res)
+        setAnchorDay(res.bizDate)
+        if (uninitialized) {
+          setFrom(res.from)
+          setTo(res.to)
+          if (!topFrom && !topTo) {
+            setTopFrom(res.bizDate.slice(0, 7) + '-01')
+            setTopTo(res.bizDate)
+          }
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setSummaryErr(text.loadError)
@@ -86,16 +105,33 @@ export default function Reports({ path: _path }: { path?: string }) {
     if (tab !== 'due') return
     const controller = new AbortController()
     setDueErr(false)
+    setDueLoadingMore(false)
     void api<DueReportResponse>(`/reports/due?type=${dueType}&page=1`, { signal: controller.signal })
       .then(res => { if (!controller.signal.aborted) setDueData(res) })
       .catch(() => { if (!controller.signal.aborted) setDueErr(true) })
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      dueMoreAbort.current?.abort()
+      dueMoreAbort.current = null
+    }
   }, [tab, dueType, dueAttempt])
 
   async function loadMoreDues() {
-    if (!dueData?.nextPage) return
-    const more = await api<DueReportResponse>(`/reports/due?type=${dueType}&page=${dueData.nextPage}`)
-    setDueData({ ...more, items: [...dueData.items, ...more.items] })
+    if (!dueData?.nextPage || dueLoadingMore) return
+    dueMoreAbort.current?.abort()
+    const controller = new AbortController()
+    dueMoreAbort.current = controller
+    setDueLoadingMore(true)
+    try {
+      const more = await api<DueReportResponse>(`/reports/due?type=${dueType}&page=${dueData.nextPage}`, { signal: controller.signal })
+      if (controller.signal.aborted) return
+      setDueData(prev => prev ? { ...more, items: [...prev.items, ...more.items] } : more)
+    } catch {
+      if (!controller.signal.aborted) setDueErr(true)
+    } finally {
+      if (dueMoreAbort.current === controller) dueMoreAbort.current = null
+      if (!controller.signal.aborted) setDueLoadingMore(false)
+    }
   }
 
   // Load categories & stock value
@@ -112,38 +148,73 @@ export default function Reports({ path: _path }: { path?: string }) {
     if (tab !== 'stock-value') return
     const controller = new AbortController()
     setStockErr(false)
+    setStockLoadingMore(false)
     const qs = new URLSearchParams({ page: '1', ...(categoryId ? { category: categoryId } : {}) })
     void api<StockValueResponse>(`/reports/stock-value?${qs}`, { signal: controller.signal })
       .then(res => { if (!controller.signal.aborted) setStockData(res) })
       .catch(() => { if (!controller.signal.aborted) setStockErr(true) })
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      stockMoreAbort.current?.abort()
+      stockMoreAbort.current = null
+    }
   }, [tab, categoryId, stockAttempt])
 
   async function loadMoreStock() {
-    if (!stockData?.nextPage) return
-    const qs = new URLSearchParams({ page: String(stockData.nextPage), ...(categoryId ? { category: categoryId } : {}) })
-    const more = await api<StockValueResponse>(`/reports/stock-value?${qs}`)
-    setStockData({ ...more, items: [...stockData.items, ...more.items] })
+    if (!stockData?.nextPage || stockLoadingMore) return
+    stockMoreAbort.current?.abort()
+    const controller = new AbortController()
+    stockMoreAbort.current = controller
+    setStockLoadingMore(true)
+    try {
+      const qs = new URLSearchParams({ page: String(stockData.nextPage), ...(categoryId ? { category: categoryId } : {}) })
+      const more = await api<StockValueResponse>(`/reports/stock-value?${qs}`, { signal: controller.signal })
+      if (controller.signal.aborted) return
+      setStockData(prev => prev ? { ...more, items: [...prev.items, ...more.items] } : more)
+    } catch {
+      if (!controller.signal.aborted) setStockErr(true)
+    } finally {
+      if (stockMoreAbort.current === controller) stockMoreAbort.current = null
+      if (!controller.signal.aborted) setStockLoadingMore(false)
+    }
   }
 
   // Load top products
   useEffect(() => {
     if (tab !== 'top-products') return
-    const check = safeParse(summaryQuerySchema, { from: topFrom, to: topTo, group: 'year' })
-    if (!check.success) {
-      setTopErr(text.invalidRange)
-      return
+    const uninitialized = !topFrom && !topTo
+    if (!uninitialized) {
+      const check = safeParse(topProductsQuerySchema, { from: topFrom, to: topTo, sort: topSort, limit: 20 })
+      if (!check.success) {
+        setTopErr(text.invalidRange)
+        return
+      }
     }
     const controller = new AbortController()
     setTopErr('')
-    const qs = new URLSearchParams({ from: topFrom, to: topTo, sort: topSort, limit: '20' })
+    const qs = new URLSearchParams(uninitialized
+      ? { sort: topSort, limit: '20' }
+      : { from: topFrom, to: topTo, sort: topSort, limit: '20' })
     void api<TopProductsResponse>(`/reports/top-products?${qs}`, { signal: controller.signal })
-      .then(res => { if (!controller.signal.aborted) setTopData(res) })
+      .then(res => {
+        if (controller.signal.aborted) return
+        setTopData(res)
+        if (uninitialized) {
+          setTopFrom(res.from)
+          setTopTo(res.to)
+          if (!anchorDay) setAnchorDay(res.to)
+        }
+      })
       .catch(() => { if (!controller.signal.aborted) setTopErr(text.loadError) })
     return () => controller.abort()
   }, [tab, topFrom, topTo, topSort, topAttempt])
 
-  const anchorDay = summary?.bizDate ?? initialDay
+  const canExportCsv = tab === 'summary'
+    ? Boolean(from && to && safeParse(summaryQuerySchema, { from, to, group }).success)
+    : tab === 'top-products'
+      ? Boolean(topFrom && topTo && safeParse(topProductsQuerySchema, { from: topFrom, to: topTo, sort: topSort, limit: 20 }).success)
+      : true
+
   const csvHref = (() => {
     if (tab === 'summary') return `/api/reports/csv?${new URLSearchParams({ kind: 'summary', from, to, group })}`
     if (tab === 'due') return `/api/reports/csv?${new URLSearchParams({ kind: 'due', type: dueType })}`
@@ -154,7 +225,9 @@ export default function Reports({ path: _path }: { path?: string }) {
   return <section class="route-panel">
     <div class="rep-head">
       <h2>{text.title}</h2>
-      <a class="button" href={csvHref} download>{text.exportCsv}</a>
+      {canExportCsv
+        ? <a class="button" href={csvHref} download>{text.exportCsv}</a>
+        : <Button disabled>{text.exportCsv}</Button>}
     </div>
 
     <div class="rep-tabs" role="tablist" aria-label={text.title}>
@@ -166,10 +239,10 @@ export default function Reports({ path: _path }: { path?: string }) {
 
     {tab === 'summary' && <>
       <div class="rep-presets">
-        <Button onClick={() => { setFrom(anchorDay); setTo(anchorDay); setGroup('day') }}>{text.today}</Button>
-        <Button onClick={() => { setFrom(shiftIsoDate(anchorDay, -6)); setTo(anchorDay); setGroup('day') }}>{text.days7}</Button>
-        <Button onClick={() => { setFrom(anchorDay.slice(0, 7) + '-01'); setTo(anchorDay); setGroup('day') }}>{text.thisMonth}</Button>
-        <Button onClick={() => { setFrom(anchorDay.slice(0, 4) + '-01-01'); setTo(anchorDay); setGroup('month') }}>{text.thisYear}</Button>
+        <Button disabled={!anchorDay} onClick={() => { setFrom(anchorDay); setTo(anchorDay); setGroup('day') }}>{text.today}</Button>
+        <Button disabled={!anchorDay} onClick={() => { setFrom(shiftIsoDate(anchorDay, -6)); setTo(anchorDay); setGroup('day') }}>{text.days7}</Button>
+        <Button disabled={!anchorDay} onClick={() => { setFrom(anchorDay.slice(0, 7) + '-01'); setTo(anchorDay); setGroup('day') }}>{text.thisMonth}</Button>
+        <Button disabled={!anchorDay} onClick={() => { setFrom(anchorDay.slice(0, 4) + '-01-01'); setTo(anchorDay); setGroup('month') }}>{text.thisYear}</Button>
       </div>
 
       <div class="rep-controls">
@@ -327,7 +400,7 @@ export default function Reports({ path: _path }: { path?: string }) {
             </tbody>
           </table>
         </div> : <Empty>{text.noDues}</Empty>}
-        {dueData.nextPage && <div class="rep-more"><Button onClick={() => void loadMoreDues()}>{text.loadMore}</Button></div>}
+        {dueData.nextPage && <div class="rep-more"><Button disabled={dueLoadingMore} onClick={() => void loadMoreDues()}>{text.loadMore}</Button></div>}
       </> : <p class="empty" role="status">{text.loading}</p>}
     </>}
 
@@ -392,7 +465,7 @@ export default function Reports({ path: _path }: { path?: string }) {
             </tbody>
           </table>
         </div> : <Empty>{text.noVariants}</Empty>}
-        {stockData.nextPage && <div class="rep-more"><Button onClick={() => void loadMoreStock()}>{text.loadMore}</Button></div>}
+        {stockData.nextPage && <div class="rep-more"><Button disabled={stockLoadingMore} onClick={() => void loadMoreStock()}>{text.loadMore}</Button></div>}
       </> : <p class="empty" role="status">{text.loading}</p>}
     </>}
 

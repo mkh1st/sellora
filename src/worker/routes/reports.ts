@@ -46,7 +46,7 @@ function formatRecentSales(
 export const dashboard = new Hono<App>()
 
 dashboard.onError((error, c) => {
-  if (error instanceof AggregateOverflowError) {
+  if (error instanceof AggregateOverflowError || error.message.includes('integer overflow')) {
     return c.json({ error: 'AGGREGATE_OVERFLOW', message: 'Report aggregate exceeds safe bounds' }, 422)
   }
   return c.json({ error: 'INTERNAL_ERROR', message: 'Internal server error' }, 500)
@@ -608,11 +608,11 @@ async function computeStockValue(c: Context<App>, categoryId: number | null, pag
       .bind(tenantId, categoryId, categoryId),
     c.env.DB.prepare(`SELECT v.id AS variantId, v.product_id AS productId, p.name AS productName,
       v.name AS variantName, p.category_id AS categoryId, cat.name AS categoryName,
-      su.name AS unitName, v.stock, v.low_stock AS lowStock, v.stock_value AS stockValue,
+      coalesce(su.name, '') AS unitName, v.stock, v.low_stock AS lowStock, v.stock_value AS stockValue,
       v.sale_price AS salePrice
       FROM product_variants v
       JOIN products p ON p.tenant_id=v.tenant_id AND p.id=v.product_id
-      JOIN catalog_items su ON su.tenant_id=p.tenant_id AND su.id=p.sale_unit_id AND su.type='unit'
+      LEFT JOIN catalog_items su ON su.tenant_id=p.tenant_id AND su.id=p.sale_unit_id AND su.type='unit'
       LEFT JOIN catalog_items cat ON cat.tenant_id=p.tenant_id AND cat.id=p.category_id AND cat.type='category'
       WHERE v.tenant_id=? AND v.is_active=1 AND p.is_active=1 AND (? IS NULL OR p.category_id=?)
       ORDER BY coalesce(v.stock_value, -1) DESC, v.stock DESC, v.id ASC LIMIT ? OFFSET ?`)
@@ -670,7 +670,7 @@ async function computeTopProducts(
   const result = await c.env.DB.prepare(`SELECT ii.variant_id AS variantId,
     v.product_id AS productId,
     CASE WHEN ii.variant_id IS NOT NULL THEN p.name || CASE WHEN v.name='Default' THEN '' ELSE ' — ' || v.name END ELSE ii.name END AS name,
-    CASE WHEN ii.variant_id IS NOT NULL THEN su.name ELSE ii.base_unit_name END AS unitName,
+    CASE WHEN ii.variant_id IS NOT NULL THEN coalesce(su.name, ii.base_unit_name) ELSE ii.base_unit_name END AS unitName,
     cast(coalesce(sum(ii.qty), 0) AS TEXT) AS qty,
     cast(coalesce(sum(ii.total), 0) AS TEXT) AS grossSales,
     cast(coalesce(sum(ii.discount), 0) AS TEXT) AS discount,
@@ -725,7 +725,7 @@ reports.use('*', can('reports.view'), async (c, next) => {
 })
 
 reports.onError((error, c) => {
-  if (error instanceof AggregateOverflowError) {
+  if (error instanceof AggregateOverflowError || error.message.includes('integer overflow')) {
     return c.json({ error: 'AGGREGATE_OVERFLOW', message: 'Report aggregate exceeds safe bounds' }, 422)
   }
   return c.json({ error: 'INTERNAL_ERROR', message: 'Internal server error' }, 500)
@@ -784,6 +784,8 @@ reports.get('/csv', async c => {
 
   const today = bizDate(c.var.tenant!)
   const lines: string[] = []
+  let truncated = false
+  let rowLimit: number | null = null
 
   if (kind === 'summary') {
     const parsed = safeParse(summaryQuerySchema, {
@@ -832,6 +834,8 @@ reports.get('/csv', async c => {
     })
     if (!parsed.success) return c.json(invalid, 400)
     const data = await computeDue(c, parsed.output.type, 1, 500)
+    rowLimit = 500
+    truncated = data.nextPage !== null
     lines.push(['Type', 'Customer Category', 'Name', 'Mobile', 'Due', 'Status'].map(h => csvCell(h)).join(','))
     for (const item of data.items) {
       lines.push([
@@ -851,6 +855,8 @@ reports.get('/csv', async c => {
     })
     if (!parsed.success) return c.json(invalid, 400)
     const data = await computeStockValue(c, parsed.output.categoryId, 1, 500)
+    rowLimit = 500
+    truncated = data.nextPage !== null
     lines.push([
       'Product', 'Variant', 'Category', 'Unit', 'Stock', 'Low Stock',
       'Avg Unit Cost', 'Stock Value', 'Sale Price', 'Retail Value',
@@ -903,5 +909,9 @@ reports.get('/csv', async c => {
   c.header('Content-Disposition', `attachment; filename="sellora-${kind}-${today}.csv"`)
   c.header('Cache-Control', 'no-store')
   c.header('X-Content-Type-Options', 'nosniff')
+  if (truncated && rowLimit !== null) {
+    c.header('X-CSV-Truncated', 'true')
+    c.header('X-CSV-Row-Limit', String(rowLimit))
+  }
   return c.body(lines.join('\r\n') + '\r\n', 200)
 })

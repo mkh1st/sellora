@@ -1594,9 +1594,10 @@
       "completed_at": "2026-12-07T19:32:29Z",
       "notes": [
         "2026-12-07T19:18:24Z — started",
-        "2026-12-07T19:32:29Z — Implemented GET /api/dashboard (batched tenant-scoped aggregates in bizDate, voided invoices/expenses excluded, grossProfit with costIncomplete flag for unknown/custom costs, salesman scope=own with cost/profit/expenses/dueCollected/receivable/payable omitted) and lazy-loaded /dashboard UI with rAF count-up (replacing motion animate which added 27.91 kB gz; reduced-motion instant), bilingual en/bn, dark mode, quick actions (hidden in read-only), low-stock-badge, and recent sales. Verification: mutation check on void exclusion (RED 2/4 -> restored); npm run check (tsc + 27 files, 139/139 Workerd tests); npm run build (index 17.17 kB JS gz, dashboard 2.47 kB JS gz, index 4.43 kB CSS gz); Chromium dashboard.spec.ts 4/4 at 375x812 and 1280x800 (shell.spec.ts 10/10 + stock.spec.ts 8/8 passed on same src). Security gate 1-10 verified (tenant_id filter, fail-closed roles, BigInt safe bounds, no-store/CSP). Android emulator not run."
+        "2026-12-07T19:32:29Z — Implemented GET /api/dashboard (batched tenant-scoped aggregates in bizDate, voided invoices/expenses excluded, grossProfit with costIncomplete flag for unknown/custom costs, salesman scope=own with cost/profit/expenses/dueCollected/receivable/payable omitted) and lazy-loaded /dashboard UI with rAF count-up (replacing motion animate which added 27.91 kB gz; reduced-motion instant), bilingual en/bn, dark mode, quick actions (hidden in read-only), low-stock-badge, and recent sales. Verification: mutation check on void exclusion (RED 2/4 -> restored); npm run check (tsc + 27 files, 139/139 Workerd tests); npm run build (index 17.17 kB JS gz, dashboard 2.47 kB JS gz, index 4.43 kB CSS gz); Chromium dashboard.spec.ts 4/4 at 375x812 and 1280x800 (shell.spec.ts 10/10 + stock.spec.ts 8/8 passed on same src). Security gate 1-10 verified (tenant_id filter, fail-closed roles, BigInt safe bounds, no-store/CSP). Android emulator not run.",
+        "2026-12-08T11:16:03Z — REVIEW FIXED: Fixed duplicate Due label on fully-unpaid credit sales in dashboard.tsx, added SQLite integer overflow 422 handling in dashboard.onError, and added multi-timezone bizDate tests. Mutation-checked void exclusion and salesman profit hiding (both RED -> restored). Verified tsc + 28/28 Workerd files (145/145 parallel and serial), Chromium dashboard/reports 8/8, and build (index 17.17 kB, dashboard 2.47 kB JS gz)."
       ],
-      "review_state": "pending"
+      "review_state": "fixed"
     },
     {
       "id": "P8-S02",
@@ -1649,9 +1650,10 @@
       "completed_at": "2026-12-07T20:00:57Z",
       "notes": [
         "2026-12-07T19:33:12Z — started",
-        "2026-12-07T20:00:57Z — Implemented GET /api/reports/{summary,due,stock-value,top-products,csv} (can('reports.view') + cost.view, BigInt safe sums, biz_date day/month/year bucketing, void exclusion, non-double-counted discount profit, incomplete cost/loss flags, event-date payment/reversal cashflow, formula-safe CSV) and lazy-loaded /reports UI (4 tabs, inline SVG bar chart, en/bn, dark mode, 375px scroll-safe tables). Mutation check: double-subtracting salesDiscount failed golden totals (840 vs 870) and passed after restore. Verification after final edit: T3 npm run check (tsc + 28 files, 143/143 parallel Workerd); T5 vitest --no-file-parallelism (28 files, 143/143 serial); npm run build (index 17.17 kB JS gz, reports 6.11 kB JS gz, index 4.43 kB CSS gz); Chromium E2E dashboard 4/4, reports 4/4, shell 10/10, journey 6/6, stock 8/8 on isolated re-run (combined 6-worker run hit 1/32 pre-existing BulkLow pagination order race in stock.spec.ts:127). Security gate 1-10 verified. NOT verified: Android emulator, independent P8-S02 review."
+        "2026-12-07T20:00:57Z — Implemented GET /api/reports/{summary,due,stock-value,top-products,csv} (can('reports.view') + cost.view, BigInt safe sums, biz_date day/month/year bucketing, void exclusion, non-double-counted discount profit, incomplete cost/loss flags, event-date payment/reversal cashflow, formula-safe CSV) and lazy-loaded /reports UI (4 tabs, inline SVG bar chart, en/bn, dark mode, 375px scroll-safe tables). Mutation check: double-subtracting salesDiscount failed golden totals (840 vs 870) and passed after restore. Verification after final edit: T3 npm run check (tsc + 28 files, 143/143 parallel Workerd); T5 vitest --no-file-parallelism (28 files, 143/143 serial); npm run build (index 17.17 kB JS gz, reports 6.11 kB JS gz, index 4.43 kB CSS gz); Chromium E2E dashboard 4/4, reports 4/4, shell 10/10, journey 6/6, stock 8/8 on isolated re-run (combined 6-worker run hit 1/32 pre-existing BulkLow pagination order race in stock.spec.ts:127). Security gate 1-10 verified. NOT verified: Android emulator, independent P8-S02 review.",
+        "2026-12-08T11:16:03Z — REVIEW FIXED: Fixed CR-008 user-keyed ReportsView state reset, replaced hardcoded Asia/Dhaka defaults with server tenant bizDate defaults and topProductsQuerySchema, disabled invalid-range CSV exports, added AbortController + loading-guard pagination in loadMoreDues/loadMoreStock, switched sale_unit_id to LEFT JOIN, added SQLite integer overflow 422 handling and X-CSV-Truncated headers. Mutation-checked discount double-counting, void exclusion, permission guard, and tenant isolation (all 4 RED -> restored). Verified T3/T5 28/28 files (145/145), Chromium 8/8, and build (reports 6.41 kB JS gz)."
       ],
-      "review_state": "pending"
+      "review_state": "fixed"
     },
     {
       "id": "P9-S01",
@@ -1838,6 +1840,6 @@
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-07T20:00:57Z",
+  "last_saved": "2026-12-08T11:16:03Z",
   "last_full_progress_save": "2026-12-04T01:50:28Z"
 }

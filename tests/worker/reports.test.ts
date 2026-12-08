@@ -7,6 +7,7 @@ import type {
   StockValueResponse,
   TopProductsResponse,
 } from '../../src/shared/reports'
+import { bizDate } from '../../src/worker/lib/dates'
 
 const origin = 'http://demo.localhost'
 
@@ -34,8 +35,15 @@ beforeAll(async () => {
     // Tenant 2 shadow data on identical golden dates (must never leak into tenant 1)
     env.DB.prepare("INSERT INTO tenants(id,shop_name,subdomain,subscription_end) VALUES(2,'Other','other','2099-01-01')"),
     env.DB.prepare("INSERT INTO users(id,tenant_id,name,login,role,password_hash) SELECT 200,2,name,login,role,password_hash FROM users WHERE id=2"),
+    env.DB.prepare("INSERT INTO catalog_items(id,tenant_id,type,name) VALUES(200,2,'unit','Piece')"),
+    env.DB.prepare("INSERT INTO products(id,tenant_id,name,sale_unit_id,purchase_unit_id,unit_rate) VALUES(200,2,'Other Item',200,200,1000)"),
+    env.DB.prepare("INSERT INTO product_variants(id,tenant_id,product_id,name,sale_price,stock,stock_value,low_stock) VALUES(200,2,200,'Default',500,2000,99999,1000)"),
     env.DB.prepare("INSERT INTO parties(id,tenant_id,type,customer_category,name,due) VALUES(200,2,'customer','b2c','Other Cust',77777)"),
     env.DB.prepare("INSERT INTO invoices(id,tenant_id,type,invoice_no,party_id,subtotal,discount,total,paid,due,payment_method,status,client_ref,biz_date,created_by) VALUES(200,2,'sale',1,200,50000,0,50000,50000,0,'cash','done','t2-r-1','2026-01-15',200)"),
+    env.DB.prepare("INSERT INTO invoice_items(tenant_id,invoice_id,type,variant_id,name,qty,entered_qty,unit_name,base_unit_name,unit_rate,unit_price,total,discount,cost_amount) VALUES(2,200,'sale',200,'Other Item',1000,1000,'Piece','Piece',1000,50000,50000,0,20000)"),
+    env.DB.prepare("INSERT INTO expenses(id,tenant_id,category,title,amount,payment_method,status,biz_date,created_by) VALUES(200,2,'Rent','Other Rent',99999,'cash','done','2026-01-15',200)"),
+    env.DB.prepare("INSERT INTO stock_movements(tenant_id,variant_id,type,qty,value_delta,note,biz_date,created_by) VALUES(2,200,'damage',-1000,-99999,'Other damage','2026-02-05',200)"),
+    env.DB.prepare("INSERT INTO due_transactions(id,tenant_id,party_id,direction,kind,amount,payment_method,biz_date,created_by) VALUES(200,2,200,'in','payment',99999,'cash','2026-01-15',200)"),
 
     // Tenant 1 catalog & golden products
     env.DB.prepare("INSERT INTO catalog_items(id,tenant_id,type,name) VALUES(30,1,'category','Sanitary')"),
@@ -279,7 +287,10 @@ test('CSV export formats decimals and neutralizes spreadsheet formulas while pre
   const sumCsv = await sumCsvRes.text()
   expect(sumCsv).toContain('"2026-02-05","0","0.00","0.00","0.00","0.00","4.00","0.00","no","5.00","yes","0.00","-9.00"')
 
-  const dueCsv = await (await reportReq('/csv?kind=due&type=all', owner)).text()
+  const dueCsvRes = await reportReq('/csv?kind=due&type=all', owner)
+  expect(dueCsvRes.status).toBe(200)
+  expect(dueCsvRes.headers.get('X-CSV-Truncated')).toBeNull()
+  const dueCsv = await dueCsvRes.text()
   expect(dueCsv).toContain('"\'=EvilCust"')
   expect(dueCsv).toContain('"\' +Old Client"')
   expect(dueCsv).toContain('"\'@BadSupplier"')
@@ -323,4 +334,47 @@ test('enforces permissions, bounds validation, and tenant status gates across al
   // Suspended shop denies report GETs
   await env.DB.prepare("UPDATE tenants SET status='suspended' WHERE id=1").run()
   expect((await reportReq('/summary?from=2025-12-31&to=2026-02-05&group=year', owner)).status).toBe(403)
+})
+
+test('groups by tenant biz_date rather than UTC created_at, honors tenant timezone defaults, and returns 422 on overflow', async () => {
+  await env.DB.prepare("UPDATE tenants SET status='active', subscription_end='2099-01-01' WHERE id=1").run()
+  const prevUtcDayTs = Math.floor(Date.parse('2026-03-09T20:00:00Z') / 1000)
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO invoices(id,tenant_id,type,invoice_no,party_id,subtotal,discount,total,paid,due,payment_method,status,client_ref,biz_date,created_by,created_at) VALUES(38,1,'sale',6,NULL,250,0,250,250,0,'cash','done','r-tz-1','2026-03-10',2,?)").bind(prevUtcDayTs),
+    env.DB.prepare("INSERT INTO expenses(id,tenant_id,category,title,amount,payment_method,status,biz_date,created_by,created_at) VALUES(34,1,'Tea','Late Tea',100,'cash','done','2026-03-10',2,?)").bind(prevUtcDayTs),
+  ])
+
+  const tzRes = await reportReq('/summary?from=2026-03-09&to=2026-03-10&group=day', owner)
+  expect(tzRes.status).toBe(200)
+  const tzBody = await tzRes.json<ReportSummaryResponse>()
+  expect(tzBody.rows.map(r => r.bucket)).toEqual(['2026-03-10'])
+  expect(tzBody.rows[0].salesTotal).toBe(250)
+  expect(tzBody.rows[0].expensesTotal).toBe(100)
+
+  const kiritimati = bizDate({ timezone: 'Pacific/Kiritimati' })
+  const niue = bizDate({ timezone: 'Pacific/Niue' })
+  expect(kiritimati).not.toBe(niue)
+
+  await env.DB.prepare("UPDATE tenants SET timezone='Pacific/Kiritimati' WHERE id=2").run()
+  const otherOwner = await login('owner', 'http://other.localhost')
+  const defRes1 = await reportReq('/summary', otherOwner, 'http://other.localhost')
+  expect(defRes1.status).toBe(200)
+  const defBody1 = await defRes1.json<ReportSummaryResponse>()
+  expect(defBody1.from).toBe(kiritimati)
+  expect(defBody1.to).toBe(kiritimati)
+  expect(defBody1.bizDate).toBe(kiritimati)
+
+  await env.DB.prepare("UPDATE tenants SET timezone='Pacific/Niue' WHERE id=2").run()
+  const defRes2 = await reportReq('/summary', otherOwner, 'http://other.localhost')
+  expect(defRes2.status).toBe(200)
+  const defBody2 = await defRes2.json<ReportSummaryResponse>()
+  expect(defBody2.from).toBe(niue)
+  expect(defBody2.bizDate).toBe(niue)
+  expect(defBody2.bizDate).not.toBe(defBody1.bizDate)
+
+  // Trigger AggregateOverflowError -> 422 AGGREGATE_OVERFLOW (isolated on tenant 2)
+  await env.DB.prepare("INSERT INTO product_variants(id,tenant_id,product_id,name,sale_price,stock,stock_value,low_stock) VALUES(201,2,200,'Overflow',1000000000,1000000000000,0,0)").run()
+  const overflowRes = await reportReq('/stock-value', otherOwner, 'http://other.localhost')
+  expect(overflowRes.status).toBe(422)
+  expect(await overflowRes.json()).toMatchObject({ error: 'AGGREGATE_OVERFLOW' })
 })
