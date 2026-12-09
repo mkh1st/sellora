@@ -537,3 +537,58 @@ Completed full Phase P6 (P6-S01..P6-S04): POS catalog cache and 5-tap mobile che
 - `tests/worker/void.test.ts` — untracked
 
 ---
+
+## 2026-12-08 21:29 UTC — Phase P6: Daily khata: instant sale form, change calculator, all-sales list (today/week/month)
+
+**Status**: 🔄 in progress
+**Next action**: Do step P6-S05 — start with: Think first: an instant sale IS a normal sale invoice (type 'sale') with one custom line (variant_id NULL, qty 1000, entered_qty 1000, unit_price = amount, cost
+
+### Notes
+Planned the daily khata from the user's sketch (CR-013, D-009). Added P6-S05 (instant sale form reusing POST /api/sales, client-only change calculator, one all-sales list for Today/This week/This month with SQL period totals, salesman forced to own-today), P6-S06 (up to 3 sale photos in private R2, guarded limit-of-3 insert, magic-byte + size checks, served only via a permission-checked /api/sales/:id/attachments route, never /files/:key), P7-S02 (expenses quick add + list in the khata, net = sales - expenses, cash basis). P9-S02 now depends on P6-S06 and P7-S02; the P9-S04 journey covers the khata. Owner questions added as plan Q8 (week start, default Saturday), Q9 (change calculator vs product return, default calculator), Q10 (photo limits, default 3 x 1 MB, no quota). Next: P6-S05.
+
+### Files changed
+- `.ai/ledger.json`
+- `.ai/plan.md`
+
+---
+
+## 2026-12-08 22:02 UTC — Phase P6: Sale photo attachments (optional, max 2 per sale) in private R2
+
+**Status**: 🔄 in progress
+**Next action**: Do step P6-S06 — start with: Think first: files + money record = critical. Invariant: ≤ 2 active attachments per invoice, enforced in the DB transaction, not only in the UI. Objects never p
+
+### Notes
+Owner answered CR-013: Q8 week starts Saturday; Q9 live Return = Received - Amount (not saved), then Save/Enter; Q10 sale photos optional, max 2 per sale (hand receipt), <=1024 px WebP target <=50 KB, server cap 100 KB. P6-S06, CR-013 and plan Q8-Q10 updated. P6-S05 (e677b5c, other session) matches Q9 except short Received does not block save; folded into P6-S06.
+
+### Files changed
+- `.ai/ledger.json`
+- `.ai/plan.md`
+
+---
+
+## 2026-12-09 00:02 UTC — Phase P6: Sale photo attachments (optional, max 2 per sale) in private R2
+
+**Status**: 🔄 in progress
+**Next action**: Do step P6-S06 — start with: Think first: files + money record = critical. Invariant: ≤ 2 active attachments per invoice, enforced in the DB transaction, not only in the UI. Objects never p
+
+### Notes
+P6-S05 was completed in e677b5c. P6-S06 implementation was committed locally in b1b1db0 and remains in progress. A sale supports up to two private R2 photos with a transactional limit, authenticated reads, compression, retry and audited removal. Khata now assigns cash underpayments to an active customer as due, including the full total when received is explicitly zero. Blank Received means paid in full. TypeScript, 153 Workers tests, 14 Khata/POS Chromium checks plus two partial/zero-payment reruns, and the production build passed. The Android emulator opened its native camera and captured an image, but Chrome returned without the file. Resume with signed TWA camera-to-upload verification.
+
+### Files changed
+- `.ai/design.md`
+- `migrations/0006_sale_attachments.sql`
+- `src/client/components/sale-photos.css`
+- `src/client/components/sale-photos.tsx`
+- `src/client/lib/api.ts`
+- `src/client/lib/image.ts`
+- `src/client/pages/khata/copy.ts`
+- `src/client/pages/khata/index.tsx`
+- `src/client/pages/khata/khata.css`
+- `src/client/pages/pos/index.tsx`
+- `src/client/pages/sales/index.tsx`
+- `src/shared/sale-photos.ts`
+- `src/worker/routes/sales.ts`
+- `tests/e2e/khata.spec.ts`
+- `tests/worker/attachments.test.ts`
+
+---

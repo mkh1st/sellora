@@ -130,3 +130,41 @@ test('records the cash balance as customer due, including when received is zero'
     expect(await response.json()).toMatchObject({ sale: { paid, due, customerName: customer } })
   }
 })
+
+// A phone camera may append data after the JPEG end marker (motion photo) or exceed 48 MP.
+test('accepts phone camera originals and shows no failure while a photo is still uploading', async ({ page }) => {
+  await page.goto('http://demo.localhost:5174')
+  await page.getByLabel('Email or phone').fill('owner@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('inventory-local-only')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('link', { name: 'Khata', exact: true }).click()
+  const jpeg = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 8160, height: 6120 })
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#f2e9d8'
+    context.fillRect(0, 0, 8160, 6120)
+    return canvas.toDataURL('image/jpeg', 0.5).split(',')[1]
+  })
+  await page.getByLabel('Add receipt photo').setInputFiles({
+    name: 'camera.jpg', mimeType: 'image/jpeg',
+    buffer: Buffer.concat([Buffer.from(jpeg, 'base64'), Buffer.from('motion-photo-trailer')]),
+  })
+  await expect(page.getByAltText('Sale photos')).toBeVisible()
+  const name = 'Camera ' + crypto.randomUUID().slice(0, 8)
+  await page.getByLabel('Name or note').fill(name)
+  await page.getByLabel('Amount', { exact: true }).fill('10')
+  await page.getByRole('button', { name: 'Save sale' }).click()
+  await page.getByRole('link', { name: new RegExp(name) }).click()
+  await expect(page.getByAltText('Sale photos')).toHaveCount(1)
+
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/sales/*/attachments', async route => { await held; await route.continue() })
+  await page.getByLabel('Add receipt photo').setInputFiles({
+    name: 'second.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64'),
+  })
+  await page.waitForRequest('**/api/sales/*/attachments')
+  await expect(page.getByText('Photos could not be saved')).toHaveCount(0)
+  release()
+  await expect(page.getByAltText('Sale photos')).toHaveCount(2)
+})

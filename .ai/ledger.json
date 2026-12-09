@@ -1,14 +1,18 @@
 {
   "project": "Sellora",
   "stack": "Cloudflare Worker (Hono) + D1 + Vite/Preact SPA + Tailwind v4; PWA → TWA",
-  "current_phase": "P9",
+  "current_phase": "P7",
   "current_task": {
-    "id": "P9-S02",
-    "title": "Performance, accessibility and Bangla pass",
-    "details": "Every budget in plan §2 is met and measured; the app is usable in Bangla, with a screen reader basics and on a cheap Android.",
-    "next_action": "Do step P9-S02 — start with: measure bundle, Lighthouse mobile, API p50 with seeded data",
+    "id": "P7-S02",
+    "title": "Expenses in the daily khata: quick add + today/week/month list and net",
+    "details": "The khata page shows income and expenses side by side like a paper khata: simple add (title/category, amount) and a list for the same Today / This week / This month period, with Sales − Expenses = Net.",
+    "next_action": "Do step P7-S02 — start with: Reuse existing POST /api/expenses (durable replay, same-day correction, void) — no new write path. Khata tab 'Expenses' embeds the existing quick-add sheet fiel",
     "files": [
-      "src/client/**"
+      "src/worker/routes/expenses.ts",
+      "src/worker/lib/period.ts",
+      "src/client/pages/khata/*",
+      "tests/worker/expenses.test.ts",
+      "tests/e2e/khata.spec.ts"
     ],
     "notes": []
   },
@@ -116,6 +120,12 @@
       "date": "2026-12-01",
       "title": "Logo as small WebP data URL in tenants.logo (≤ 40 KB); R2 later",
       "why": "no extra service for one small image per shop"
+    },
+    {
+      "id": "D-009",
+      "date": "2026-12-09",
+      "title": "Daily khata is a view over existing invoices + expenses; instant sale reuses POST /api/sales; sale photos in private R2 served only via permission-checked /api/sales/:id/attachments",
+      "why": "one money write path keeps idempotency/void/report logic in one place; /files/:key only checks the tenant, not sale visibility"
     }
   ],
   "change_requests": [
@@ -214,6 +224,14 @@
       "title": "Resolve MVP shop workflows and reporting definitions explicitly",
       "detail": "Before P3/P6/P8 and pharmacy onboarding. Clarify whether attributes are generation hints or saved variant selections, and test duplicate combination handling. Define distinct quick-add/catalog permissions and custom item behavior, initial catalog/stock setup and the minimum stocktake/correction flow. Shop and platform dashboards share presentation components with separate scopes, permissions and metrics. Reports must distinguish booked revenue/COGS from cash/digital movement and dues, state when voids/reversals affect historical periods, show unknown costs as incomplete valuation, and reconcile day/month/year totals. Set safe CSV scope and formula handling. Confirm with the owner whether pharmacy pilots must track batches/expiry; current roadmap defers them, so do not claim expiry-aware pharmacy inventory before that decision. Keep loyalty, multi-branch, tax and new payment integrations outside the current roadmap.",
       "raised_by_step": "P3-S02"
+    },
+    {
+      "id": "CR-013",
+      "date": "2026-12-09",
+      "status": "accepted",
+      "title": "Daily khata: instant sale + all-sales list, expenses list, sale photos (optional, max 2)",
+      "detail": "User request with sketch (2026-12-09). A shop may not keep stock for some products: an 'Instant sale' form (Name/note optional, Amount, Change calculator Received ⇒ change) records a sale without stock. One sale list for ALL sales (stocked POS + instant) with Today / This week / This month, like a daily ledger khata; expenses add + list in the same khata with net. A sale may have up to 3 photos. Planned as P6-S05 (khata + instant sale form + ranges), P6-S06 (attachments, R2), P7-S02 (expenses in khata). Defaults pending owner answer: Q8 week starts Saturday; Q9 'Change/Return' = cash change calculator, not product return; Q10 photo ≤ 1 MB after client compression, 3 per sale, no tenant quota in pilot. UPDATE 2026-12-09 owner answers: Q8 week starts Saturday; Q9 Return = Received − Amount shown live, then Save/Enter; Q10 photos optional, max 2 per sale (hand receipt), ultra-light ≤ 50 KB target, 100 KB server cap. Q9 owner follow-up: a cash sale with an explicit Received amount below the sale total, including zero, records the remaining balance as customer due.",
+      "raised_by_step": "P9-S01"
     }
   ],
   "open_questions_ref": ".ai/plan.md §13 (Q1–Q7, defaults in use until the user decides)",
@@ -1495,6 +1513,180 @@
       "review_state": "passed"
     },
     {
+      "id": "P6-S05",
+      "phase": "P6",
+      "title": "Daily khata: instant sale form, change calculator, all-sales list (today/week/month)",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P6-S04"
+      ],
+      "refs": [
+        "CR-013",
+        "plan §6 invoice_items.variant_id NULL",
+        "plan §7",
+        "plan §13 Q8–Q9",
+        "SKILL.md §2 route skeleton",
+        "design.md"
+      ],
+      "goal": "A shop that does not keep stock for some goods can record a sale in two fields (name/note optional + amount) and see one daily khata list of ALL sales (POS stocked invoices + instant sales) for Today / This week / This month, with totals. Sketch: user image 2026-12-09.",
+      "actions": [
+        "Think first: an instant sale IS a normal sale invoice (type 'sale') with one custom line (variant_id NULL, qty 1000, entered_qty 1000, unit_price = amount, cost_amount NULL, no stock_movements), paid = amount, due 0. No new money table; reuse the existing POST /api/sales checkout path (client_ref idempotency, durable replay, recovery, receipt snapshot) instead of a second write path.",
+        "Line name: trimmed user text (max 120) or the fixed stored label 'Instant sale' when blank; UI renders that label as '—' / localized 'Instant sale'. Payment method defaults to cash with the existing cash/digital toggle; no customer, no discount, no due on this form (use POS for those).",
+        "Change calculator (Q9 decided 2026-12-09): optional client-only field 'Received'; live 'Return' = received − amount (in paisa, red 'short' when negative, hidden when Received is empty). Then Save button or Enter key submits the sale (Enter in any field submits; disabled while pending; blocked when Received < Amount). Received/Return are NOT persisted and are not a product return/refund (sales return stays in backlog).",
+        "GET /api/sales: add range=today|week|month (tenant-local biz_date bounds computed on the server from tenant tz; week starts Saturday (Q8 decided)) alongside existing date/cursor; response adds period totals (count, total, paid, due, cash, digital) over status='done' only, computed in SQL, not by summing a page. Keep existing salesman own-today restriction: a salesman asking week/month gets today-own only (server-forced, not a 403).",
+        "New page /khata (bottom-nav entry 'Khata' / Bangla 'খাতা'): top = instant sale form (Name optional, Amount, Received → change, Save); below = segmented Today | This week | This month, list rows '#, name (first line name + “+N more” for POS invoices), DD-MM-YYYY, amount ৳', voided rows struck through and excluded from totals, tap → existing sale detail (/sales/:id). Infinite scroll via existing cursor.",
+        "Save flow: disable while pending, persistent client_ref intent like POS (reload/lost-response recovery via /api/sales/recovery), then prepend the row and refresh totals. Online only (CR-008); offline shows the existing offline notice.",
+        "i18n bn/en copy, 375 px first, dark mode; update design.md with the khata layout."
+      ],
+      "files": [
+        "src/worker/routes/sales.ts",
+        "src/shared/*",
+        "src/client/pages/khata/*",
+        "src/client/main.tsx",
+        "src/client/components/*",
+        "src/client/i18n/*",
+        "tests/worker/khata.test.ts",
+        "tests/e2e/khata.spec.ts",
+        ".ai/design.md"
+      ],
+      "acceptance": [
+        "instant sale creates exactly one invoice + one custom line, zero stock_movements, appears in today's list and in dashboard/reports totals",
+        "replaying the same client_ref returns the same invoice (no duplicate money row); lost-response reload recovers it",
+        "range totals equal SQL sums of non-void sales for the tenant-local today/week/month and match reports for the same period",
+        "salesman: can create instant sale; list is own-today only even with range=month; cross-tenant ids → 404",
+        "amount 0 / negative / non-integer paisa / > max → 400 with byte-identical DB state",
+        "375 px and desktop screenshots; Chromium khata.spec.ts green",
+        "Security gate plan §10 (10 checks) passes",
+        "Received 500 / Amount 120 shows Return 380; Enter key saves; Received < Amount blocks save"
+      ],
+      "security": [
+        "tenant id only from c.var.tenantId",
+        "range bounds computed server-side from tenant tz; client date strings validated",
+        "name escaped in UI and CSV (formula guard)"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "building a second sale write path instead of reusing POST /api/sales (duplicates replay/receipt logic)",
+        "week/month bounds in UTC instead of tenant tz (biz_date)",
+        "totals computed from the paginated page instead of SQL aggregate",
+        "counting void sales in totals",
+        "custom lines have NULL cost: profit/COGS must stay labelled incomplete, never treat as zero cost (P6-S02 pitfall)",
+        "letting a salesman widen the range to see others' sales"
+      ],
+      "review_focus": [
+        "single write path + idempotency",
+        "tenant-tz range bounds",
+        "salesman visibility",
+        "totals reconcile with reports"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)",
+        "npx playwright test tests/e2e/khata.spec.ts"
+      ],
+      "completed_at": "2026-12-08T21:59:30Z",
+      "notes": [
+        "2026-12-09T00:00:00Z — added from user request (CR-013); not started",
+        "2026-12-08T21:35:52Z — started",
+        "2026-12-08T21:59:30Z — Implemented instant cash/digital sales through the existing checkout with one custom line, no stock movement and unknown cost. Khata uses tenant-local today/Saturday-week/month ranges with done-only totals that reconcile to dashboard/reports, salesman own-today visibility, links to sale detail, English/Bangla copy and existing theme tokens. Tests: npm run check 150/150 Workerd across 30 files and TypeScript, Chromium Khata plus journey 12/12 at 375 px and desktop with reload and reopened-tab recovery, Android emulator Chrome saved an instant sale and checked change, week and detail. Build: index JS 17.19 kB gz, index CSS 4.43 kB gz, Khata lazy JS 3.47 kB gz. Void-total mutation failed then passed after restoring. Security gate plan section 10 checked, including tenant-scoped aggregates, invalid input unchanged snapshots, shared checkout/replay and escaped line text. Initial concurrent full check timed out in an existing users test, then passed alone. Android used Chrome on local D1. Physical devices and deployed TWA were not tested.",
+        "2026-12-08T21:59:30Z — REVIEW FIXED: Independent review verified shared checkout and scoped totals. Fixed persistent tenant/user recovery with cross-tab locking, retained selected period on refresh and reset pagination on tenant-date rollover. Added reopened-tab recovery, second-tenant aggregate isolation and invalid-write snapshots. Final suite and Android checks passed.",
+        "2026-12-08T22:01:00Z — owner answers: Q8 Saturday week start; Q9 Return = Received − Amount, then Save/Enter"
+      ],
+      "review_state": "fixed"
+    },
+    {
+      "id": "P6-S06",
+      "phase": "P6",
+      "title": "Sale photo attachments (optional, max 2 per sale) in private R2",
+      "done": false,
+      "next": false,
+      "status": "blocked",
+      "depends_on": [
+        "P6-S05"
+      ],
+      "refs": [
+        "CR-013",
+        "D-009",
+        "plan §6 sale_attachments",
+        "plan §10 security gate",
+        "plan §13 Q10",
+        "src/client/pages/settings/logo-image.ts"
+      ],
+      "goal": "Any sale (instant or POS invoice) can optionally carry up to 2 ultra-light photos (mainly a hand-written receipt/memo), added at save time or later from the sale detail, visible only to people allowed to see that sale.",
+      "actions": [
+        "Think first: files + money record = critical. Invariant: ≤ 2 active attachments per invoice, enforced in the DB transaction, not only in the UI. Objects never public.",
+        "migrations/0006_sale_attachments.sql: sale_attachments(id, tenant_id, invoice_id, r2_key UNIQUE, content_type CHECK IN ('image/webp','image/jpeg','image/png'), bytes CHECK (bytes BETWEEN 1 AND 102400), width, height, created_by, created_at, removed_by, removed_at, remove_reason) STRICT; FK (tenant_id,'sale',invoice_id)→invoices(tenant_id,type,id), FK users; index (tenant_id, invoice_id) WHERE removed_at IS NULL.",
+        "Client (Q10 decided): reuse logo-image.ts approach — decode, downscale to ≤ 1024 px long edge, re-encode WebP (JPEG fallback), step quality down (0.6 → 0.3, then 800 px) until ≤ 50 KB (typically 20–50 KB); refuse locally if still > 100 KB; photos are optional, never required to save a sale; camera capture via <input type=file accept=image/* capture=environment> (works in TWA); thumbnails in form + sale detail; remove button with reason.",
+        "POST /api/sales/:id/attachments (multipart or raw body, one image per request, client_ref for replay): check sale visible + editable (not void; salesman only own sale of today; manager/admin any), Content-Length ≤ 102400 bytes (100 KB hard cap) BEFORE reading, sniff magic bytes (WebP/JPEG/PNG) and ignore client MIME, random key tenants/<tid>/sales/<invoiceId>/<uuid>.<ext>; R2 put first, then one D1 batch with guarded INSERT … SELECT … WHERE (active count) < 2 + audit; if guard rejects or D1 fails → delete the R2 object (best effort) and return 409 ATTACHMENT_LIMIT.",
+        "GET /api/sales/:id/attachments/:aid: same visibility check as GET /api/sales/:id, stream from R2 with Content-Type from DB, X-Content-Type-Options nosniff, Content-Disposition inline, Cache-Control private max-age=3600, CSP sandbox. NEVER via the generic /files/:key route.",
+        "POST /api/sales/:id/attachments/:aid/remove {reason}: soft remove (removed_* set, audit); R2 object kept (history rows are never hard-deleted). Removing frees a slot.",
+        "Sale detail (/sales/:id) and khata form show attachment strip; GET /api/sales/:id returns active attachment ids/sizes. Upload failure after the sale is saved keeps the sale and offers retry (sale and photos are independent writes).",
+        "Record total bytes per tenant (SUM over sale_attachments) so a quota can be added later (Q10).",
+        "Q9 owner update: when a cash Received value is explicit and less than Amount (including zero), record the unpaid balance as customer due using the existing sales checkout and require an active customer. Blank Received remains a fully paid cash sale. Save or Enter submits."
+      ],
+      "files": [
+        "migrations/0006_sale_attachments.sql",
+        "src/worker/routes/sales.ts",
+        "src/worker/lib/*",
+        "src/client/pages/khata/*",
+        "src/client/pages/sales/*",
+        "src/client/lib/image.ts",
+        "tests/worker/attachments.test.ts",
+        "tests/e2e/khata.spec.ts"
+      ],
+      "acceptance": [
+        "3rd upload on a sale → 409 and no 3rd row (also when 2 uploads race for the last slot: exactly one wins, loser's R2 object deleted)",
+        "non-image / spoofed MIME / oversize (> 100 KB) → 400/413 before any R2 write",
+        "salesman cannot upload to or view attachments of another user's sale or a past-day sale; other tenant → 404",
+        "void sale → upload refused; existing photos still viewable by allowed roles",
+        "removed attachment no longer listed or served; audit row exists",
+        "photo taken with the Android emulator camera via TWA uploads and shows (mobile test per global standard)",
+        "Security gate plan §10 (10 checks) passes",
+        "compressed hand-receipt photo is ≤ 50 KB and still readable on a 375 px screen; sale saves fine with no photo",
+        "Khata cash underpayment requires an active customer; partial and zero received record the remaining or full amount as due, including when submitted with Enter."
+      ],
+      "security": [
+        "no public R2 URLs; every read re-checks sale visibility",
+        "magic-byte sniff, size cap before body read",
+        "unguessable keys but authorization never relies on them",
+        "no EXIF/GPS leak: client re-encode strips metadata; server rejects if re-encode skipped? (accept, but note)",
+        "rate limit uploads (existing limit middleware)"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "serving attachments through /files/:key (tenant-only check → salesman sees every sale photo)",
+        "count check in a separate query before insert (race lets a 4th photo in)",
+        "R2 orphan objects when the D1 insert is rejected",
+        "reading the whole request body before the size check",
+        "trusting the client Content-Type",
+        "large originals from phone cameras (8–12 MB) — compress on the client to ≤ 50 KB; check a real receipt photo is still readable"
+      ],
+      "review_focus": [
+        "authorization on read and write",
+        "limit-of-2 guard under race",
+        "R2/D1 consistency and orphan cleanup",
+        "upload validation"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)",
+        "Android emulator: capture + upload in TWA"
+      ],
+      "completed_at": null,
+      "notes": [
+        "2026-12-09T00:00:00Z — added from user request (CR-013); not started",
+        "2026-12-08T22:01:00Z — owner answers Q10: photos optional, max 2 per sale (hand receipt doc), each ultra-light (target ≤ 50 KB, server cap 100 KB)",
+        "2026-12-08T22:02:14Z — started",
+        "2026-12-08T22:02:33Z — P6-S05 (e677b5c) already shows Return = Received − Amount and Enter submits; only gap vs Q9: short Received does not block save. Fix folded into this step.",
+        "2026-12-08T23:25:40Z — Implementation and independent review fixes verified locally. 153 Workerd tests, TypeScript and build passed. Chromium Khata/POS 14 regression cases passed on the final implementation, and both new partial/zero cash due scenarios passed at 375 px and desktop after fixing the test locator. Upload retry preserves sale, two-slot race cleans loser object, reads respect sale visibility, soft-remove retry audits once. User confirmed two photos and underpayment/zero as customer due. Photos use private no-store; client re-encoding strips metadata, server accepts structurally valid direct images. A failed D1 verification read can leave a provisional R2 object for reconciliation rather than deleting a possibly committed object. Android Chrome opened the native camera and captured an image, but Chrome returned without the file. Signed TWA capture-to-upload acceptance remains open; the existing signed wrapper points at the deployed host. No remote changes. Security gate evaluated against local behavior.",
+        "2026-12-09T00:14:20Z — BLOCKED: Reviewed 2026-12-09: code review passed after 2 client fixes (50 MP / motion-photo originals were rejected; strip showed 'could not be saved' during every upload; both regression-tested). Only acceptance 6 is open: Android camera capture and upload in the TWA. Not run: 2.1 GB free RAM, below the 4 GB emulator floor. Needs apps closed or a USB phone."
+      ]
+    },
+    {
       "id": "P7-S01",
       "phase": "P7",
       "title": "Expenses with categories",
@@ -1544,6 +1736,66 @@
         "2026-12-03T04:10:16Z — REVIEW FIXED: Followed up on a shared recovery gap by allowing a confirmed cancellation of unresolved expense requests. Browser cases verify a lost response can be recovered and a discarded reference cannot write later. Reviewed permission and same-day audit behavior."
       ],
       "review_state": "fixed"
+    },
+    {
+      "id": "P7-S02",
+      "phase": "P7",
+      "title": "Expenses in the daily khata: quick add + today/week/month list and net",
+      "done": false,
+      "next": true,
+      "status": "todo",
+      "depends_on": [
+        "P7-S01",
+        "P6-S05"
+      ],
+      "refs": [
+        "CR-013",
+        "plan §6 expenses",
+        "plan §13 Q8"
+      ],
+      "goal": "The khata page shows income and expenses side by side like a paper khata: simple add (title/category, amount) and a list for the same Today / This week / This month period, with Sales − Expenses = Net.",
+      "actions": [
+        "Reuse existing POST /api/expenses (durable replay, same-day correction, void) — no new write path. Khata tab 'Expenses' embeds the existing quick-add sheet fields in inline form: Title/category (recent suggestions), Amount, Save.",
+        "GET /api/expenses: add range=today|week|month (same server-side tenant-tz bounds helper as P6-S05, shared) and SQL period total.",
+        "Khata header summary for the chosen period: Sales total, Expenses total, Net (sales − expenses), Cash in hand hint = cash sales − cash expenses. Label it as cash-basis khata, not profit (profit lives in reports).",
+        "Salesman (expense add-only): sees the add form and only their own today's entries; no totals of others; net summary hidden. Manager/admin: full view.",
+        "Tabs on /khata: Sales | Expenses (segment) sharing the period selector."
+      ],
+      "files": [
+        "src/worker/routes/expenses.ts",
+        "src/worker/lib/period.ts",
+        "src/client/pages/khata/*",
+        "tests/worker/expenses.test.ts",
+        "tests/e2e/khata.spec.ts"
+      ],
+      "acceptance": [
+        "expense added from khata appears in /expenses and in the khata list; replay creates no duplicate",
+        "period expense total and net match reports for the same period",
+        "salesman cannot list others' expenses via range=month (server-forced) and sees no net",
+        "Security gate plan §10 (10 checks) passes"
+      ],
+      "security": [
+        "permission expense.view enforced server-side for full lists",
+        "tenant scope"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "two different period helpers for sales and expenses drifting apart — share one",
+        "calling net 'profit'"
+      ],
+      "review_focus": [
+        "salesman visibility",
+        "period consistency with sales/reports"
+      ],
+      "verify": [
+        "npm run check",
+        "npm run build (bundle within budget)"
+      ],
+      "completed_at": null,
+      "notes": [
+        "2026-12-09T00:00:00Z — added from user request (CR-013); not started"
+      ]
     },
     {
       "id": "P8-S01",
@@ -1711,10 +1963,12 @@
       "phase": "P9",
       "title": "Performance, accessibility and Bangla pass",
       "done": false,
-      "next": true,
+      "next": false,
       "status": "todo",
       "depends_on": [
-        "P8-S02"
+        "P8-S02",
+        "P6-S06",
+        "P7-S02"
       ],
       "refs": [
         "plan §2 budgets",
@@ -1746,7 +2000,9 @@
         "npm run build (bundle within budget)"
       ],
       "completed_at": null,
-      "notes": []
+      "notes": [
+        "2026-12-09T00:00:00Z — depends on P6-S06 and P7-S02 so the daily khata ships before launch (CR-013)"
+      ]
     },
     {
       "id": "P9-S03",
@@ -1815,7 +2071,8 @@
       "actions": [
         "extend tests/e2e/journey.spec.ts to the full plan §11 scenario at 375 px and desktop",
         "T3 then T5",
-        "Android emulator full journey"
+        "Android emulator full journey",
+        "journey includes khata: instant sale with 1 photo, change calculator, today/week/month totals, expense add, net matches reports"
       ],
       "files": [
         "tests/e2e/journey.spec.ts"
@@ -1839,10 +2096,12 @@
         "npm run build (bundle within budget)"
       ],
       "completed_at": null,
-      "notes": []
+      "notes": [
+        "2026-12-09T00:00:00Z — journey scope extended for khata (CR-013)"
+      ]
     }
   ],
   "backlog_ref": ".ai/plan.md §14",
-  "last_saved": "2026-12-08T21:26:36Z",
-  "last_full_progress_save": "2026-12-04T01:50:28Z"
+  "last_saved": "2026-12-09T00:14:20Z",
+  "last_full_progress_save": "2026-12-09T00:02:17Z"
 }

@@ -1,14 +1,11 @@
-import { imageInfo } from '../../shared/logo'
 import { salePhotoBytes, salePhotoSide } from '../../shared/sale-photos'
 
 export type PhotoDraft = { ref: string; blob: Blob }
 
 export async function prepareSalePhoto(file: File): Promise<PhotoDraft> {
-  if (!file.size || file.size > 15 * 1024 * 1024) throw new Error('Invalid photo size')
-  const bytes = await file.arrayBuffer()
-  const info = imageInfo(new Uint8Array(bytes))
-  if (!info || !info.width || !info.height || info.width * info.height > 48_000_000) throw new Error('Invalid photo')
-  const bitmap = await createImageBitmap(new Blob([bytes], { type: info.type }))
+  if (!file.size || file.size > 30 * 1024 * 1024) throw new Error('Invalid photo size')
+  // The browser decodes the camera original (50 MP, trailing motion-photo data); the server validates our re-encode.
+  const bitmap = await createImageBitmap(file)
   try {
     const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d', { alpha: false })

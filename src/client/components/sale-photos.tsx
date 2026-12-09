@@ -154,7 +154,7 @@ export function SalePhotoStrip({ saleId, initial = emptyPhotos, editable }: {
         </div>}
       </li>
     })}</ul>
-    {editable && pending.length > 0 && <PhotoRetry busy={busy} onRetry={() => void upload(pending)} onDiscard={() => setPending([])} />}
+    {editable && !busy && pending.length > 0 && <PhotoRetry busy={busy} onRetry={() => void upload(pending)} onDiscard={() => setPending([])} />}
     {editable && pending.length === 0 && photos.length < salePhotoLimit &&
       <SalePhotoPicker drafts={[]} slots={1} disabled={busy} onChange={drafts => void upload(drafts)} />}
   </section>

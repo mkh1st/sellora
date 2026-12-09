@@ -275,6 +275,9 @@ Checkpoints for independent review (about every 2 steps): after P0-S03, P0-S05, 
 
 ---
 
+### sale_attachments (CR-013, D-009, step P6-S06)
+One row per photo: tenant_id, invoice_id (sale), r2_key (unique, private R2 tenants/<tid>/sales/<invoice>/<uuid>), content_type (webp/jpeg/png, magic-byte sniffed), bytes, width, height, created_by/at, soft removed_by/at/remove_reason. At most 2 active per invoice (optional), each ≤ 100 KB (target ≤ 50 KB) enforced by a guarded INSERT in the same D1 batch. Served only via GET /api/sales/:id/attachments/:aid after the sale-visibility check; never through /files/:key.
+
 ## §13 Open questions (defaults are used until the user decides)
 
 | # | Question | Default used |
@@ -286,6 +289,9 @@ Checkpoints for independent review (about every 2 steps): after P0-S03, P0-S05, 
 | Q5 | May a salesman change price at POS / give discount? | yes, logged in audit; warn when below cost |
 | Q6 | Subscription prices (monthly/yearly) and is payment recorded only manually by the super admin? | manual record, amount informational |
 | Q7 | Default UI language for new shops? | Bangla, switchable per user |
+| Q8 | Which day does "This week" start on in the daily khata? (CR-013) | **Decided 2026-12-09:** Saturday (tenant timezone) |
+| Q9 | Khata "Change/Return: Receive ⇒ Ret. amount"? (CR-013) | **Decided 2026-12-09:** cash overpayment shows change, and an explicit cash payment below the sale amount (including zero) records the balance as due for the selected customer. Blank Received means paid in full. Save or Enter submits. |
+| Q10 | Sale photo limits? (CR-013) | **Decided 2026-12-09:** optional, max 2 per sale (hand receipt), ≤ 1024 px WebP target ≤ 50 KB, server cap 100 KB, no tenant quota in pilot (bytes tracked) |
 
 ---
 
