@@ -210,3 +210,5 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .top-bar, .topbar, .sidebar, .account-action, .subscription, .toast, .no-print { display: none !important; }
   .workspace, .workspace-content { display: block; padding: 0; margin: 0; }
 }
+
+input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; accent-color: var(--color-brand); }
