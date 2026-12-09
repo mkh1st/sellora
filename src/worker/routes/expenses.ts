@@ -6,9 +6,11 @@ import {
   type Expense, type ExpenseAction, type ExpensesPage,
 } from '../../shared/expenses'
 import { hasPermission } from '../../shared/roles'
+import { saleRanges } from '../../shared/sales'
 import type { App } from '../env'
 import { bizDate, businessDay } from '../lib/dates'
 import { closeOperation, operationCancellation } from '../lib/operation-cancellations'
+import { periodStart } from '../lib/period'
 import { can, unauthorized } from '../middleware/guard'
 
 const invalid = { error: 'INVALID_INPUT', message: 'Invalid expense details' }
@@ -34,31 +36,43 @@ expenses.use('*', async (c, next) => {
   await next()
 })
 
-expenses.get('/', can('expense.view'), async c => {
-  const today = bizDate(c.var.tenant!)
+expenses.get('/', can('expense.add'), async c => {
+  const { tenantId, tenant, user } = c.var
+  const viewAll = hasPermission(user!.role, 'expense.view')
+  // Without expense.view only the khata ranges are readable, and only as "my entries of today".
+  const asked = c.req.query('range')
+  const range = saleRanges.find(item => item === asked)
+  if (asked === undefined && !viewAll) return c.json(denied, 403)
+  if (asked !== undefined && (!range || c.req.query('date') !== undefined)) return c.json(invalid, 400)
+  const effective = range && (viewAll ? range : 'today')
+  const owner = viewAll ? null : user!.id
+  const today = bizDate(tenant!)
   const period = c.req.query('date') ?? today
   const month = /^\d{4}-\d{2}$/.test(period)
-  const from = month ? period + '-01' : period
-  const to = month ? period + '-31' : period
+  const from = effective ? periodStart(effective, today) : month ? period + '-01' : period
+  const to = effective ? today : month ? period + '-31' : period
   const after = c.req.query('after')
   const cursor = after === undefined ? null : idOf(after)
   if (!safeParse(expenseDate, from).success || cursor === 0) return c.json(invalid, 400)
 
   const { DB: db } = c.env
-  const { tenantId } = c.var
   const [rows, totals, recent] = await db.batch([
     db.prepare(`SELECT ${columns} FROM expenses WHERE tenant_id=? AND biz_date BETWEEN ? AND ?
-      AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 51`).bind(tenantId, from, to, cursor, cursor),
-    db.prepare(`SELECT cast(coalesce(sum(amount),0) AS TEXT) AS total FROM expenses
-      WHERE tenant_id=? AND biz_date BETWEEN ? AND ? AND status='done'`).bind(tenantId, from, to),
-    db.prepare(`SELECT category FROM expenses WHERE tenant_id=? AND status='done'
-      GROUP BY category ORDER BY max(id) DESC LIMIT 8`).bind(tenantId),
+      AND (? IS NULL OR created_by=?) AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 51`)
+      .bind(tenantId, from, to, owner, owner, cursor, cursor),
+    db.prepare(`SELECT cast(coalesce(sum(amount),0) AS TEXT) AS total,
+      cast(coalesce(sum(amount) FILTER (WHERE payment_method='cash'),0) AS TEXT) AS cash FROM expenses
+      WHERE tenant_id=? AND biz_date BETWEEN ? AND ? AND status='done' AND (? IS NULL OR created_by=?)`)
+      .bind(tenantId, from, to, owner, owner),
+    db.prepare(`SELECT category FROM expenses WHERE tenant_id=? AND status='done' AND (? IS NULL OR created_by=?)
+      GROUP BY category ORDER BY max(id) DESC LIMIT 8`).bind(tenantId, owner, owner),
   ])
   const rowsPage = (rows.results as Expense[]).slice(0, 50)
-  const exactTotal = (totals.results[0] as { total: string }).total
-  const total = Number.isSafeInteger(Number(exactTotal)) ? Number(exactTotal) : exactTotal
+  const sums = totals.results[0] as { total: string; cash: string }
+  const exact = (value: string) => Number.isSafeInteger(Number(value)) ? Number(value) : value
   return c.json<ExpensesPage>({
-    expenses: rowsPage, total, today, period,
+    expenses: rowsPage, total: exact(sums.total), cash: exact(sums.cash), today, period,
+    ...(effective && { range: effective, through: today }),
     categories: (recent.results as { category: string }[]).map(item => item.category),
     next: rows.results.length > 50 ? rowsPage[49].id : null,
   })

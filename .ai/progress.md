@@ -592,3 +592,20 @@ P6-S05 was completed in e677b5c. P6-S06 implementation was committed locally in 
 - `tests/worker/attachments.test.ts`
 
 ---
+
+## 2026-12-09 00:56 UTC — Phase P6: Sale photo attachments (optional, max 2 per sale) in private R2
+
+**Status**: 🔄 in progress
+**Next action**: Step P6-S06 is BLOCKED — read its notes and the change_requests, ask the user.
+
+### Notes
+Reviewed P6-S06 and fixed two client bugs; P6-S06 stays blocked on the Android camera check (CR-014). Built P7-S02 expenses in the khata. workerd 154/154, Playwright 114/114 serial.
+
+### Files changed
+- `src/client/pages/khata/expenses.tsx`
+- `src/client/pages/khata/index.tsx`
+- `src/worker/routes/expenses.ts`
+- `src/worker/lib/period.ts`
+- `src/client/lib/image.ts`
+
+---

@@ -168,3 +168,82 @@ test('accepts phone camera originals and shows no failure while a photo is still
   release()
   await expect(page.getByAltText('Sale photos')).toHaveCount(2)
 })
+
+async function signIn(page: import('@playwright/test').Page, account: string) {
+  await page.goto('http://demo.localhost:5174')
+  await page.getByLabel('Email or phone').fill(account + '@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('inventory-local-only')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('link', { name: 'Khata', exact: true }).click()
+}
+
+async function addExpense(page: import('@playwright/test').Page, title: string, amount: string) {
+  await page.getByRole('button', { name: 'Expenses', exact: true }).click()
+  await page.getByLabel('Spent on').fill(title)
+  await page.getByLabel('Amount (৳)').fill(amount)
+  await page.getByRole('button', { name: 'Save expense' }).click()
+}
+
+test('adds an expense in the khata, shows net, and lists it on the expenses page', async ({ page }, info) => {
+  await signIn(page, 'owner')
+  const title = 'Rickshaw ' + crypto.randomUUID().slice(0, 8)
+  await addExpense(page, title, '40.50')
+  await expect(page.getByText('Expense saved.', { exact: true })).toBeVisible()
+  await expect(page.locator('.khata-list li', { hasText: title })).toContainText('৳40.50')
+  const summary = page.getByRole('region', { name: 'Period summary' })
+  await expect(summary).toContainText('Net')
+  await expect(summary).toContainText('It is not profit')
+  await page.getByRole('button', { name: 'This month' }).click()
+  await expect(page.locator('.khata-list li', { hasText: title })).toHaveCount(1)
+  await expect(summary).toContainText('Cash sales − cash expenses')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('khata-expenses.png'), fullPage: true })
+  // A half-typed entry survives a tab switch.
+  await page.getByLabel('Spent on').fill('Half typed')
+  await page.getByRole('button', { name: 'Sales', exact: true }).click()
+  await page.getByRole('button', { name: 'Expenses', exact: true }).click()
+  await expect(page.getByLabel('Spent on')).toHaveValue('Half typed')
+  await page.getByRole('link', { name: 'Correct or void expenses' }).click()
+  await expect(page.getByText(title, { exact: true }).first()).toBeVisible()
+})
+
+test('resolves a lost expense response without saving it twice', async ({ page }) => {
+  await signIn(page, 'owner')
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window)
+    window.fetch = async (input, options) => {
+      const result = await original(input, options)
+      if (input === '/api/expenses' && options?.method === 'POST' && result.status === 201) {
+        throw new TypeError('Connection dropped after saving')
+      }
+      return result
+    }
+  })
+  const title = 'Lost reply ' + crypto.randomUUID().slice(0, 8)
+  await addExpense(page, title, '12')
+  await expect(page.getByRole('button', { name: 'Check pending expense' })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Expenses', exact: true }).click()
+  await expect(page.locator('.khata-list li', { hasText: title })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Check pending expense' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Save expense' })).toBeEnabled()
+})
+
+test('a salesman adds expenses and sees only their own, with no net', async ({ page, browser }, info) => {
+  const ownerPage = await (await browser.newContext()).newPage()
+  await signIn(ownerPage, 'owner')
+  const secret = 'Owner rent ' + crypto.randomUUID().slice(0, 8)
+  await addExpense(ownerPage, secret, '900')
+  await expect(ownerPage.getByText('Expense saved.', { exact: true })).toBeVisible()
+  await ownerPage.context().close()
+
+  await signIn(page, 'sales')
+  const title = 'Tea ' + crypto.randomUUID().slice(0, 8)
+  await addExpense(page, title, '15')
+  await expect(page.locator('.khata-list li', { hasText: title })).toHaveCount(1)
+  await expect(page.getByText(secret)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'This month' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Period summary' })).not.toContainText('Net')
+  await expect(page.getByRole('link', { name: 'Correct or void expenses' })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('khata-salesman.png'), fullPage: true })
+})

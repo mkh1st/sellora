@@ -126,3 +126,7 @@ Khata opens from the shop navigation. The first card accepts an optional line na
 Khata previews up to two optional receipt photos. An upload starts after the sale is confirmed. POS offers the photo picker on its sale confirmation. Retry uses the same upload references and keeps the sale number. Sale detail shows thumbnails and opens each photo at full size through the sale-authorized API. Removal requires a reason, hides the image immediately, and preserves its audit history. The browser re-encodes photos to a maximum of 1024 px, aiming for 50 KB within a 100 KB server cap. Photo responses use private, no-store caching. To measure a tenant's retained storage, sum `sale_attachments.bytes` for that tenant, including removed photos because their objects are retained.
 
 When cash received is below the sale total, Khata shows the due amount and requires an active customer. Entering zero records the full total as due. Leaving Received blank records a fully paid sale.
+
+## Expenses in the khata (P7-S02)
+
+A Sales | Expenses switch sits under the title; both entry forms stay mounted so a half-typed entry survives switching. The period selector card is shared, and for managers and owners it shows Sales, Expenses and Net, with cash sales minus cash expenses and a line saying net is not profit. The expense quick add has one "Spent on" field (also stored as the category, with recent suggestions), amount, and cash or digital. Corrections and voids stay on the Expenses page. Salesmen see only their own entries of today and no net.

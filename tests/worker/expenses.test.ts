@@ -116,3 +116,49 @@ test('closing a pending expense checks the winning result and prevents late writ
   expect(await (await request('/expenses/close', sales, 'POST', close)).json())
     .toEqual({ state: 'committed', id: expect.any(Number) })
 })
+
+test('khata ranges match reports, split cash, and force a salesman to their own today', async () => {
+  const owner = await login('owner')
+  const sales = await login('sales')
+  const date = new Date(day)
+  const offset = (days: number) => new Date(+date + days * 86400000).toISOString().slice(0, 10)
+  const starts = { today: day, week: offset(-((date.getUTCDay() + 1) % 7)), month: day.slice(0, 8) + '01' }
+  const read = async (range: string, cookie = owner) => {
+    const response = await request('/expenses?range=' + range, cookie)
+    expect(response.status).toBe(200)
+    return response.json<{ range: string; through: string; total: number; cash: number; categories: string[]; expenses: { title: string }[] }>()
+  }
+  const before = { today: await read('today'), week: await read('week'), month: await read('month') }
+  const rows = [[day, 100, 'cash'], [starts.week, 200, 'digital'], [starts.month, 400, 'cash'], [offset(-40), 800, 'cash'], [offset(1), 1600, 'cash']] as const
+  for (const [bizDate, amount, paymentMethod] of rows) {
+    expect((await request('/expenses', owner, 'POST', { ...expense('Ranged'), bizDate, amount, paymentMethod })).status).toBe(201)
+  }
+  for (const range of ['today', 'week', 'month'] as const) {
+    const added = rows.filter(([bizDate]) => bizDate >= starts[range] && bizDate <= day)
+    const sum = (list: typeof added) => list.reduce((total, [, amount]) => total + amount, 0)
+    const page = await read(range)
+    expect(page).toMatchObject({
+      range, through: day, total: before[range].total + sum(added),
+      cash: before[range].cash + sum(added.filter(([, , method]) => method === 'cash')),
+    })
+    const report = await request('/reports/summary?from=' + starts[range] + '&to=' + day, owner)
+    expect(await report.json()).toMatchObject({ totals: { expensesTotal: page.total } })
+  }
+
+  const mine = { ...expense('Salesman tea'), category: 'Salesman only', amount: 55, paymentMethod: 'cash' }
+  expect((await request('/expenses', sales, 'POST', mine)).status).toBe(201)
+  expect((await request('/expenses', sales, 'POST', mine)).status).toBe(200)
+  const own = await read('month', sales)
+  expect(own.range).toBe('today')
+  expect(own.expenses.filter(row => row.title === 'Salesman tea')).toHaveLength(1)
+  expect(own.expenses.some(row => row.title === 'Ranged')).toBe(false)
+  expect(own.categories).not.toContain('General')
+  const ownSum = await env.DB.prepare(`SELECT sum(amount) AS n FROM expenses WHERE tenant_id=1 AND status='done'
+    AND biz_date=? AND created_by=(SELECT id FROM users WHERE tenant_id=1 AND login='sales@example.test')`).bind(day).first('n')
+  expect(own.total).toBe(ownSum)
+
+  expect((await request('/expenses?range=year', owner)).status).toBe(400)
+  expect((await request('/expenses?range=today&date=' + day, owner)).status).toBe(400)
+  expect((await request('/expenses?date=' + day, sales)).status).toBe(403)
+  expect((await request('/expenses?range=today')).status).toBe(401)
+})

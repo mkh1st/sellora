@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import type { SaleRange } from './sales'
 
 export const expenseDate = v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/),
   v.check(day => {
@@ -45,6 +46,9 @@ export type Expense = {
 export type ExpensesPage = {
   expenses: Expense[]
   total: number | string
+  cash: number | string
+  range?: SaleRange
+  through?: string
   today: string
   period: string
   categories: string[]

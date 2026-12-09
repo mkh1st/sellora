@@ -12,6 +12,9 @@ const en = {
   today: 'Today', week: 'This week', month: 'This month', total: 'Total', paid: 'Paid', due: 'Due',
   empty: 'No sales in this period.', more: 'Load more', voided: 'Voided',
   moreLines: (count: number) => '+' + count + ' more',
+  section: 'Khata section', salesTab: 'Sales', expensesTab: 'Expenses', expenseTitle: 'Spent on', manage: 'Correct or void expenses',
+  allExpenses: 'All expenses', summary: 'Period summary', spent: 'Expenses', soldTotal: 'Sales', net: 'Net',
+  cashNet: 'Cash sales − cash expenses', notProfit: 'Net is sales minus expenses. It is not profit.',
 }
 
 const bn: typeof en = {
@@ -26,6 +29,9 @@ const bn: typeof en = {
   today: 'আজ', week: 'এই সপ্তাহ', month: 'এই মাস', total: 'মোট', paid: 'পরিশোধিত', due: 'বাকি',
   empty: 'এই সময়ে কোনো বিক্রি নেই।', more: 'আরও দেখুন', voided: 'বাতিল',
   moreLines: count => '+ আরও ' + count.toLocaleString('bn-BD') + 'টি',
+  section: 'খাতার অংশ', salesTab: 'বিক্রি', expensesTab: 'খরচ', expenseTitle: 'কিসের খরচ', manage: 'খরচ সংশোধন বা বাতিল',
+  allExpenses: 'সব খরচ', summary: 'সময়ের হিসাব', spent: 'মোট খরচ', soldTotal: 'মোট বিক্রি', net: 'নিট',
+  cashNet: 'নগদ বিক্রি − নগদ খরচ', notProfit: 'নিট হলো বিক্রি থেকে খরচ বাদ। এটি লাভ নয়।',
 }
 
 export const khataCopy = () => language.value === 'bn' ? bn : en

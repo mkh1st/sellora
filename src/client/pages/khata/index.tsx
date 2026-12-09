@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { safeParse } from 'valibot'
 import { hasPermission } from '../../../shared/roles'
+import type { ExpensesPage } from '../../../shared/expenses'
 import type { Party } from '../../../shared/parties'
 import { instantSaleName, newSale, recoverSale, saleRanges, type KhataHistory, type PaymentMethod, type Sale, type SaleRange } from '../../../shared/sales'
 import { Button, Empty, Field, Money } from '../../components/ui'
@@ -11,6 +12,7 @@ import { copy } from '../../lib/i18n'
 import { subscription, user, type SessionUser } from '../../lib/store'
 import { parseDecimal } from '../products/draft'
 import { khataCopy } from './copy'
+import { ExpenseList, ExpenseQuickAdd } from './expenses'
 import './khata.css'
 
 export default function Khata({ actor }: { actor: SessionUser; path?: string }) {
@@ -39,6 +41,9 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
   const [notice, setNotice] = useState<'pending' | 'invalid' | 'saved'>()
   const [busy, setBusy] = useState(false)
   const activeWrite = useRef(false)
+  const [tab, setTab] = useState<'sales' | 'expenses'>('sales')
+  const [spend, setSpend] = useState<ExpensesPage>()
+  const [spendError, setSpendError] = useState(false)
   const [range, setRange] = useState<SaleRange>('today')
   const [refresh, setRefresh] = useState(0)
   const [history, setHistory] = useState<KhataHistory>()
@@ -192,10 +197,22 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
     return () => controller.abort()
   }, [range, refresh, online])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    setSpendError(false)
+    void api<ExpensesPage>('/expenses?range=' + range, { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setSpend(result)
+    }, () => {
+      if (!controller.signal.aborted) setSpendError(true)
+    })
+    return () => controller.abort()
+  }, [range, refresh, online])
+
   function selectRange(next: SaleRange) {
     if (next === range) return
     listSession.current?.abort()
     setHistory(undefined)
+    setSpend(undefined)
     setRange(next)
   }
 
@@ -227,7 +244,7 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
     })
     observer.observe(sentinel.current)
     return () => observer.disconnect()
-  }, [history, loadingMore, loadError])
+  }, [history, loadingMore, loadError, tab])
 
   async function save() {
     if (activeWrite.current || !writable || !navigator.onLine || pending || storageError ||
@@ -280,8 +297,25 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
   }
 
   const ranges = hasPermission(actor.role, 'reports.view') ? saleRanges : ['today'] as const
+  // Both halves must describe the same period before they are subtracted.
+  const totals = hasPermission(actor.role, 'reports.view') && history && spend &&
+    history.range === spend.range && history.through === spend.through &&
+    typeof spend.total === 'number' && typeof spend.cash === 'number'
+    ? { sales: history.totals.total, spent: spend.total, net: history.totals.total - spend.total, cash: history.totals.cash - spend.cash }
+    : null
+  const signed = (paisa: number) => <>{paisa < 0 && '−'}<Money paisa={Math.abs(paisa)} /></>
   return <section class="route-panel khata">
     <h2>{common.khata}</h2>
+    <div class="khata-controls khata-tabs" role="group" aria-label={text.section}>
+      <Button aria-pressed={tab === 'sales'} onClick={() => setTab('sales')}>{text.salesTab}</Button>
+      <Button aria-pressed={tab === 'expenses'} onClick={() => setTab('expenses')}>{text.expensesTab}</Button>
+    </div>
+    {/* Both forms stay mounted so switching tabs never loses a half-typed entry. */}
+    <div hidden={tab !== 'expenses'}>
+      {writable && <ExpenseQuickAdd actor={actor} categories={spend?.categories ?? []} online={online}
+        onSaved={() => { listSession.current?.abort(); setHistory(undefined); setSpend(undefined); setRefresh(value => value + 1) }} />}
+    </div>
+    <div hidden={tab !== 'sales'}>
     {writable && <form class="khata-card" onSubmit={event => { event.preventDefault(); void save() }}>
       <h3>{text.instant}</h3>
       <fieldset disabled={busy || Boolean(pending) || storageError}>
@@ -328,11 +362,27 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
       </div> : <Button class="primary" type="submit"
         disabled={busy || !online || storageError || processingPhoto || Boolean(photoSaleId) || !dueReady}>{text.save}</Button>}
     </form>}
-    <section class="khata-card">
-      <h3>{text.sales}</h3>
+    </div>
+    <section class="khata-card" aria-label={text.summary}>
       <div class="khata-controls" role="group" aria-label={text.period}>
         {ranges.map(item => <Button key={item} aria-pressed={range === item} onClick={() => selectRange(item)}>{text[item]}</Button>)}
       </div>
+      {totals && <>
+        <dl class="khata-totals">
+          <div><dt>{text.soldTotal}</dt><dd><Money paisa={totals.sales} /></dd></div>
+          <div><dt>{text.spent}</dt><dd><Money paisa={totals.spent} /></dd></div>
+          <div><dt>{text.net}</dt><dd class={totals.net < 0 ? 'khata-short' : undefined}>{signed(totals.net)}</dd></div>
+        </dl>
+        <p class="khata-hint">{text.cashNet}: {signed(totals.cash)}<br />{text.notProfit}</p>
+      </>}
+    </section>
+    {tab === 'expenses' ? <section class="khata-card">
+      <h3>{text.allExpenses}</h3>
+      {spend && !spendError && <ExpenseList actor={actor} page={spend} />}
+      {spendError && <Button onClick={() => setRefresh(value => value + 1)}>{common.retry}</Button>}
+      {!spendError && !spend && <p role="status">{common.loading}</p>}
+    </section> : <section class="khata-card">
+      <h3>{text.sales}</h3>
       {history && <>
         <dl class="khata-totals">
           <div><dt>{text.total}</dt><dd><Money paisa={history.totals.total} /></dd></div>
@@ -357,6 +407,6 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
       </>}
       {loadError && <Button onClick={() => setRefresh(value => value + 1)}>{common.retry}</Button>}
       {!loadError && !history && <p role="status">{common.loading}</p>}
-    </section>
+    </section>}
   </section>
 }

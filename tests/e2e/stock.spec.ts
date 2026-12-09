@@ -152,6 +152,14 @@ test('shows low-stock dashboard badge and prefills a purchase from selected low-
 
   await expect(page.getByRole('heading', { name: 'Low stock', exact: true })).toBeVisible()
   const checkbox = page.getByRole('checkbox', { name: lowProduct.name, exact: true })
+  // Earlier runs share this database, so the new item may be on a later page.
+  const more = page.getByRole('button', { name: 'Load more', exact: true })
+  await expect(checkbox.or(more).first()).toBeVisible()
+  while (!await checkbox.count() && await more.count()) {
+    const rows = await page.getByRole('checkbox').count()
+    await more.click()
+    await expect.poll(() => page.getByRole('checkbox').count()).toBeGreaterThan(rows)
+  }
   await expect(checkbox).toBeVisible()
   await checkbox.check()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

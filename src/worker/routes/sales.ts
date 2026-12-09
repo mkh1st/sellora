@@ -10,6 +10,7 @@ import { grossSaleLine, maxSaleTotal, newSale, recoverSale, saleRanges, voidSale
 import type { App } from '../env'
 import { bizDate, businessDay } from '../lib/dates'
 import { closeOperation, operationCancellation } from '../lib/operation-cancellations'
+import { periodStart } from '../lib/period'
 import { apportionByWeight, sellStock, undoSaleStock } from '../lib/stock'
 import { can } from '../middleware/guard'
 
@@ -215,11 +216,8 @@ sales.get('/', async c => {
   const params = [tenantId, Number(canAll), user!.id, day, date ?? null, date ?? null, partyId, partyId, q, q, q, q]
   if (range) {
     const effective = canAll ? range : 'today'
-    const start = new Date(day)
-    if (effective === 'week') start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 1) % 7)
-    if (effective === 'month') start.setUTCDate(1)
     const matching = where + ' AND i.biz_date BETWEEN ? AND ?'
-    const bounds = [...params, start.toISOString().slice(0, 10), day]
+    const bounds = [...params, periodStart(effective, day), day]
     const [page, sums] = await c.env.DB.batch<KhataSale | KhataHistory['totals']>([
       c.env.DB.prepare(`SELECT i.id,i.invoice_no AS invoiceNo,i.biz_date AS bizDate,i.total,i.status,
         (SELECT l.name FROM invoice_items l WHERE l.tenant_id=i.tenant_id AND l.invoice_id=i.id
