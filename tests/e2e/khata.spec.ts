@@ -76,7 +76,7 @@ test('compresses a receipt photo and retries it independently of the saved sale'
   })
   const route = '**/api/sales/*/attachments'
   await page.route(route, request => request.abort(), { times: 1 })
-  await page.getByLabel('Add receipt photo').setInputFiles({
+  await page.getByLabel('Choose from gallery').setInputFiles({
     name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
   })
   await expect(page.getByAltText('Sale photos')).toBeVisible()
@@ -145,7 +145,7 @@ test('accepts phone camera originals and shows no failure while a photo is still
     context.fillRect(0, 0, 8160, 6120)
     return canvas.toDataURL('image/jpeg', 0.5).split(',')[1]
   })
-  await page.getByLabel('Add receipt photo').setInputFiles({
+  await page.getByLabel('Choose from gallery').setInputFiles({
     name: 'camera.jpg', mimeType: 'image/jpeg',
     buffer: Buffer.concat([Buffer.from(jpeg, 'base64'), Buffer.from('motion-photo-trailer')]),
   })
@@ -160,7 +160,7 @@ test('accepts phone camera originals and shows no failure while a photo is still
   let release!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
   await page.route('**/api/sales/*/attachments', async route => { await held; await route.continue() })
-  await page.getByLabel('Add receipt photo').setInputFiles({
+  await page.getByLabel('Choose from gallery').setInputFiles({
     name: 'second.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64'),
   })
   await page.waitForRequest('**/api/sales/*/attachments')

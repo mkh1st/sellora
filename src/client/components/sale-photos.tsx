@@ -8,12 +8,12 @@ import { Button, Field } from './ui'
 import './sale-photos.css'
 
 const en = {
-  photos: 'Sale photos', add: 'Add receipt photo', remove: 'Remove photo', reason: 'Reason for removal',
+  photos: 'Sale photos', camera: 'Take photo', gallery: 'Choose from gallery', remove: 'Remove photo', reason: 'Reason for removal',
   failed: 'Photos could not be saved. Retry or discard them.', retry: 'Retry photos', discard: 'Discard photos',
   invalid: 'Choose a readable JPEG, PNG or WebP photo.', removeFailed: 'The photo could not be removed.',
 }
 const bn: typeof en = {
-  photos: 'বিক্রির ছবি', add: 'রসিদের ছবি যোগ করুন', remove: 'ছবি সরান', reason: 'ছবি সরানোর কারণ',
+  photos: 'বিক্রির ছবি', camera: 'ছবি তুলুন', gallery: 'গ্যালারি থেকে বাছুন', remove: 'ছবি সরান', reason: 'ছবি সরানোর কারণ',
   failed: 'ছবি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন বা বাদ দিন।', retry: 'আবার চেষ্টা করুন', discard: 'ছবি বাদ দিন',
   invalid: 'পাঠযোগ্য JPEG, PNG বা WebP ছবি বেছে নিন।', removeFailed: 'ছবিটি সরানো যায়নি।',
 }
@@ -73,13 +73,16 @@ export function SalePhotoPicker({ drafts, onChange, disabled, slots = salePhotoL
       <DraftPreview draft={draft} />
       <Button disabled={disabled || processing} onClick={() => onChange(drafts.filter(item => item.ref !== draft.ref))}>{text.remove}</Button>
     </li>)}</ul>}
-    {drafts.length < slots && <Field label={text.add} type="file" accept="image/*" capture="environment"
-      disabled={disabled || processing} onChange={event => {
-        const input = event.currentTarget
-        const file = input.files?.[0]
-        input.value = ''
-        if (file) void select(file)
-      }} />}
+    {drafts.length < slots && <div class="sale-photo-inputs">
+      {([[text.camera, 'environment'], [text.gallery, undefined]] as const).map(([label, capture]) =>
+        <Field key={label} label={label} type="file" accept="image/*" capture={capture} disabled={disabled || processing}
+          onChange={event => {
+            const input = event.currentTarget
+            const file = input.files?.[0]
+            input.value = ''
+            if (file) void select(file)
+          }} />)}
+    </div>}
     {error && <p role="alert">{text.invalid}</p>}
   </div>
 }
