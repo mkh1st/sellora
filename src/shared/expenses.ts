@@ -41,6 +41,7 @@ export type Expense = {
   status: 'done' | 'void'
   replacesId: number | null
   voidReason: string | null
+  hasPhoto?: boolean
 }
 
 export type ExpensesPage = {

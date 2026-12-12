@@ -73,7 +73,7 @@ export function PurchaseTotals({ subtotal, discount, total, paid, due }: {
     <div><dt>{text.discount}</dt><dd><Money paisa={discount} /></dd></div>
     <div><dt><strong>{text.total}</strong></dt><dd><strong><Money paisa={total} /></strong></dd></div>
     <div><dt>{text.paid}</dt><dd><Money paisa={paid} /></dd></div>
-    <div><dt>{text.due}</dt><dd data-testid="purchase-due"><Money paisa={due} /></dd></div>
+    <div><dt>{text.due}</dt><dd data-testid="purchase-due"><Money due paisa={due} /></dd></div>
   </dl>
 }
 
@@ -189,7 +189,8 @@ export function Entry({ disabled, save, initialItems }: {
     <form class="purchase-stack" onSubmit={submit}>
       <section class="purchase-panel">
         <div class="purchase-toolbar"><h3>{text.supplier}</h3>
-          <Button disabled={disabled} onClick={() => setQuickAdd(true)}>{text.addSupplier}</Button>
+          <Button class="quick-add-button" aria-label={text.addSupplier} title={text.addSupplier}
+            disabled={disabled} onClick={() => setQuickAdd(true)}>+</Button>
         </div>
         {supplier ? <div class="purchase-toolbar"><strong>{supplier.name}</strong>
           <Button disabled={disabled} onClick={() => { setSupplier(undefined); setSupplierOpen(false); setSupplierQuery('') }}>

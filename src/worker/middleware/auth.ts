@@ -9,23 +9,21 @@ export const authenticate: MiddlewareHandler<App> = async (c, next) => {
   c.set('user', null)
   c.set('sessionId', null)
   c.set('sessionTenant', null)
-  if (c.var.host.kind !== 'root') {
-    const token = getCookie(c, 'sid')
-    if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) {
-      const sessionId = await hashSessionToken(token)
-      const row = await c.env.DB.prepare(`
-        SELECT u.id, u.name, u.role, u.tenant_id AS tenantId,
-               t.subdomain, t.status, t.subscription_end, t.timezone
-        FROM sessions s JOIN users u ON u.id = s.user_id AND u.tenant_id IS s.tenant_id
-        LEFT JOIN tenants t ON t.id = u.tenant_id
-        WHERE s.id = ? AND s.expires_at > unixepoch() AND u.is_active = 1
-      `).bind(sessionId).first<SessionRow>()
-      if (row) {
-        const { id, name, role, tenantId, subdomain, status, subscription_end, timezone } = row
-        c.set('user', { id, name, role, tenantId })
-        c.set('sessionId', sessionId)
-        if (tenantId !== null) c.set('sessionTenant', { id: tenantId, subdomain, status, subscription_end, timezone })
-      }
+  const token = getCookie(c, 'sid')
+  if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) {
+    const sessionId = await hashSessionToken(token)
+    const row = await c.env.DB.prepare(`
+      SELECT u.id, u.name, u.role, u.tenant_id AS tenantId,
+             t.subdomain, t.status, t.subscription_end, t.timezone
+      FROM sessions s JOIN users u ON u.id = s.user_id AND u.tenant_id IS s.tenant_id
+      LEFT JOIN tenants t ON t.id = u.tenant_id
+      WHERE s.id = ? AND s.expires_at > unixepoch() AND u.is_active = 1
+    `).bind(sessionId).first<SessionRow>()
+    if (row) {
+      const { id, name, role, tenantId, subdomain, status, subscription_end, timezone } = row
+      c.set('user', { id, name, role, tenantId })
+      c.set('sessionId', sessionId)
+      if (tenantId !== null) c.set('sessionTenant', { id: tenantId, subdomain, status, subscription_end, timezone })
     }
   }
   await next()

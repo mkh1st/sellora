@@ -272,7 +272,7 @@ function ReportsView() {
           <article class="rep-card" data-testid="rep-purchases">
             <span class="rep-label">{text.purchases}</span>
             <strong class="rep-val"><Money paisa={summary.totals.purchasesTotal} /></strong>
-            <small class="rep-sub">{summary.totals.purchasesCount} · {text.due} <Money paisa={summary.totals.purchasesDue} /></small>
+            <small class="rep-sub">{summary.totals.purchasesCount} · {text.due} <Money due paisa={summary.totals.purchasesDue} /></small>
           </article>
           <article class="rep-card" data-testid="rep-expenses">
             <span class="rep-label">{text.expenses}</span>
@@ -368,12 +368,12 @@ function ReportsView() {
         <div class="rep-kpis rep-more">
           <article class="rep-card">
             <span class="rep-label">{text.receivables}</span>
-            <strong class="rep-val"><Money paisa={dueData.totals.receivable} /></strong>
+            <strong class="rep-val"><Money due paisa={dueData.totals.receivable} /></strong>
             <small class="rep-sub">{dueData.totals.receivableCount}</small>
           </article>
           <article class="rep-card">
             <span class="rep-label">{text.payables}</span>
-            <strong class="rep-val"><Money paisa={dueData.totals.payable} /></strong>
+            <strong class="rep-val"><Money due paisa={dueData.totals.payable} /></strong>
             <small class="rep-sub">{dueData.totals.payableCount}</small>
           </article>
         </div>
@@ -395,7 +395,7 @@ function ReportsView() {
                 <td>{item.type === 'customer' ? text.customer : text.supplier}</td>
                 <td>{item.mobile ?? '—'}</td>
                 <td><span class={item.isActive ? 'rep-badge rep-badge-muted' : 'rep-badge'}>{item.isActive ? text.active : text.archived}</span></td>
-                <td class="rep-num"><Money paisa={item.due} /></td>
+                <td class="rep-num"><Money due paisa={item.due} /></td>
               </tr>)}
             </tbody>
           </table>

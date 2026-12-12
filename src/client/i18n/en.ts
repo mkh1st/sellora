@@ -1,4 +1,5 @@
 export const en = {
+  dismiss: 'Close',
   signIn: 'Sign in', signOut: 'Sign out', login: 'Email or phone', password: 'Password', shopCode: 'Shop code',
   tenantAccount: 'Shop workspace', appAccount: 'Find your shop', adminAccount: 'Platform administration',
   home: 'Home', sell: 'Sell', khata: 'Khata', products: 'Products', reports: 'Reports', more: 'More', shops: 'Shops',

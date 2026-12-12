@@ -257,7 +257,7 @@ export function StatementPanel({ initial, close }: { initial: Party; close: () =
     {statement && !consistent && <p role="alert">{text.mismatch}</p>}
     {action ? <form class="party-form due-form" onSubmit={submit} key={action.target ?? 'payment'}>
       <p>{party.name}</p>
-      <p class="party-detail-due">{labels.due} <Money paisa={party.due} /></p>
+      <p class="party-detail-due">{labels.due} <Money due paisa={party.due} /></p>
       {pending.current && <div class="party-notice">
         <p role="status">{checked ? text.resume : text.pending}</p>
         <Button disabled={busy} onClick={() => void check()}>{labels.check}</Button>
@@ -281,7 +281,7 @@ export function StatementPanel({ initial, close }: { initial: Party; close: () =
     </form> : <>
       {statement && <div class="statement-print">
         <h3>{party.name}</h3>
-        <p class="party-detail-due">{text.due} <strong><Money paisa={statement.closingBalance} /></strong></p>
+        <p class="party-detail-due">{text.due} <strong><Money due paisa={statement.closingBalance} /></strong></p>
         {!statement.entries.length && <p>{text.empty}</p>}
         <ol class="due-list">
           {statement.entries.map(entry => <li key={`${entry.kind}:${entry.id}`}>

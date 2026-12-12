@@ -1,7 +1,7 @@
 import { render } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
-import { ErrorBoundary, lazy, LocationProvider } from 'preact-iso'
-import { Moon, Store, Sun } from 'lucide-preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { ErrorBoundary, lazy, LocationProvider, useLocation } from 'preact-iso'
+import { Moon, Sun } from 'lucide-preact'
 import { Button, StatusMessage } from './components/ui'
 import { PwaUpdate } from './components/pwa-update'
 import { api, ApiError } from './lib/api'
@@ -15,12 +15,17 @@ const Workspace = lazy(() => import('./pages/workspace'))
 
 function App() {
   const text = copy.value
-  const [state, setState] = useState<'loading' | 'ready' | 'root' | 'missing' | 'suspended' | 'error'>('loading')
+  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'suspended' | 'error'>('loading')
+  const [isRootHost, setIsRootHost] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
   const [signingOut, setSigningOut] = useState(false)
   const [logoutError, setLogoutError] = useState(false)
+  const { path } = useLocation()
+  const foregroundCheck = useRef<AbortController | null>(null)
   const hostPrefix = location.hostname.split('.')[0]
-  const variant = hostPrefix === 'app' || hostPrefix === 'admin' ? hostPrefix : 'tenant'
+  const isSubdomainVariant = hostPrefix === 'app' || hostPrefix === 'admin'
+  const isAdminPath = path === '/admin' || path.startsWith('/admin/')
+  const variant = isSubdomainVariant ? hostPrefix : isRootHost ? (isAdminPath ? 'admin' : 'app') : 'tenant'
 
   async function restore() {
     setState('loading')
@@ -30,7 +35,7 @@ function App() {
       tenant.value = variant === 'tenant' ? hostPrefix : null
       setState('ready')
     } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 401 && variant !== 'tenant') {
+      if (failure instanceof ApiError && failure.status === 401 && isSubdomainVariant) {
         setState('ready')
         return
       }
@@ -41,26 +46,49 @@ function App() {
       try {
         const health = await api<{ tenant?: string }>('/health')
         tenant.value = health.tenant ?? null
-        setState(health.tenant ? 'ready' : 'root')
+        setIsRootHost(!health.tenant)
+        setState('ready')
       } catch (error) {
         if (error instanceof ApiError && error.error === 'TENANT_SUSPENDED') setState('suspended')
-        else setState(error instanceof ApiError && error.status === 404 ? 'missing' : 'error')
+        else if (error instanceof ApiError && error.status === 404) setState('missing')
+        else setState(failure.status === 401 ? 'ready' : 'error')
       }
     }
   }
 
   useEffect(() => {
     const updateConnection = () => setOnline(navigator.onLine)
+    function checkSession() {
+      if (!user.value || document.visibilityState !== 'visible' || !navigator.onLine || foregroundCheck.current) return
+      const controller = new AbortController()
+      foregroundCheck.current = controller
+      // The API client clears the session on 401. A transient connection failure keeps the workspace open.
+      void api('/auth/me', { signal: controller.signal }).catch(() => {}).finally(() => {
+        if (foregroundCheck.current === controller) foregroundCheck.current = null
+      })
+    }
     addEventListener('online', updateConnection)
+    addEventListener('online', checkSession)
+    addEventListener('pageshow', checkSession)
+    addEventListener('popstate', checkSession)
+    document.addEventListener('visibilitychange', checkSession)
     addEventListener('offline', updateConnection)
     void restore()
     return () => {
+      foregroundCheck.current?.abort()
+      foregroundCheck.current = null
       removeEventListener('online', updateConnection)
+      removeEventListener('online', checkSession)
+      removeEventListener('pageshow', checkSession)
+      removeEventListener('popstate', checkSession)
+      document.removeEventListener('visibilitychange', checkSession)
       removeEventListener('offline', updateConnection)
     }
   }, [])
 
   async function signOut() {
+    foregroundCheck.current?.abort()
+    foregroundCheck.current = null
     setSigningOut(true)
     setLogoutError(false)
     try {
@@ -78,7 +106,7 @@ function App() {
   return <div class="app-frame">
     <header class="top-bar">
       <div class="brand">
-        <span class="brand-mark"><Store size={20} aria-hidden="true" /></span>
+        <span class="brand-mark"><img src="/favicon.svg" alt="" width="30" height="30" /></span>
         <div><h1>Sellora</h1>{currentUser && <p>{tenant.value ?? currentUser.name}</p>}</div>
       </div>
       <div class="top-actions">

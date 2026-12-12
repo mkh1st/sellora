@@ -1,3 +1,4 @@
+import '../local-workerd.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { createServer } from 'vite'

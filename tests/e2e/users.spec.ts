@@ -16,7 +16,9 @@ test('staff creation, password reset revocation and self-service password change
   const changed = 'changed-staff-fixture-only'
   await page.goto(origin)
   await signIn(page, 'owner@example.test', 'inventory-local-only')
-  await page.getByRole('link', { name: 'More' }).click()
+  if (await page.getByRole('button', { name: 'More', exact: true }).isVisible()) {
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+  }
   await page.getByRole('link', { name: 'Staff' }).click()
   await page.getByRole('button', { name: 'Add staff' }).click()
   const sheet = page.getByRole('dialog')
@@ -33,7 +35,9 @@ test('staff creation, password reset revocation and self-service password change
     const staff = await staffContext.newPage()
     await staff.goto(origin)
     await signIn(staff, login, initial)
-    await staff.getByRole('link', { name: 'More' }).click()
+    if (await staff.getByRole('button', { name: 'More', exact: true }).isVisible()) {
+      await staff.getByRole('button', { name: 'More', exact: true }).click()
+    }
     await expect(staff.getByRole('link', { name: 'Staff' })).toHaveCount(0)
     await expect(staff.getByRole('link', { name: 'Change password' })).toBeVisible()
 
@@ -46,7 +50,9 @@ test('staff creation, password reset revocation and self-service password change
     await expect(staff.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
     await signIn(staff, login, reset)
 
-    await staff.getByRole('link', { name: 'More' }).click()
+    if (await staff.getByRole('button', { name: 'More', exact: true }).isVisible()) {
+      await staff.getByRole('button', { name: 'More', exact: true }).click()
+    }
     await staff.getByRole('link', { name: 'Change password' }).click()
     await staff.getByLabel('Current password').fill('incorrect-fixture-password')
     await staff.getByLabel('New password').fill(changed)

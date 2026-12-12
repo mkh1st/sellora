@@ -5,6 +5,8 @@ import {
   correctExpense, expenseAction, expenseClose, expenseDate, expenseReference, newExpense, voidExpense,
   type Expense, type ExpenseAction, type ExpensesPage,
 } from '../../shared/expenses'
+import { imageInfo } from '../../shared/logo'
+import { salePhotoBytes, salePhotoSide } from '../../shared/sale-photos'
 import { hasPermission } from '../../shared/roles'
 import { saleRanges } from '../../shared/sales'
 import type { App } from '../env'
@@ -31,7 +33,8 @@ export const expenses = new Hono<App>()
 expenses.use('*', async (c, next) => {
   if (c.req.method === 'POST' || c.req.method === 'PATCH') {
     if (c.req.header('Origin') !== new URL(c.req.url).origin) return c.json(denied, 403)
-    if (c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return c.json(invalid, 400)
+    if (!(c.req.method === 'POST' && /\/\d+\/photo$/.test(c.req.path)) &&
+      c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return c.json(invalid, 400)
   }
   await next()
 })
@@ -57,7 +60,9 @@ expenses.get('/', can('expense.add'), async c => {
 
   const { DB: db } = c.env
   const [rows, totals, recent] = await db.batch([
-    db.prepare(`SELECT ${columns} FROM expenses WHERE tenant_id=? AND biz_date BETWEEN ? AND ?
+    db.prepare(`SELECT ${columns}, EXISTS(SELECT 1 FROM expense_photos p
+      WHERE p.tenant_id=expenses.tenant_id AND p.expense_id=expenses.id) AS hasPhoto
+      FROM expenses WHERE tenant_id=? AND biz_date BETWEEN ? AND ?
       AND (? IS NULL OR created_by=?) AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 51`)
       .bind(tenantId, from, to, owner, owner, cursor, cursor),
     db.prepare(`SELECT cast(coalesce(sum(amount),0) AS TEXT) AS total,
@@ -67,7 +72,8 @@ expenses.get('/', can('expense.add'), async c => {
     db.prepare(`SELECT category FROM expenses WHERE tenant_id=? AND status='done' AND (? IS NULL OR created_by=?)
       GROUP BY category ORDER BY max(id) DESC LIMIT 8`).bind(tenantId, owner, owner),
   ])
-  const rowsPage = (rows.results as Expense[]).slice(0, 50)
+  const rowsPage = (rows.results as (Omit<Expense, 'hasPhoto'> & { hasPhoto: number })[]).slice(0, 50)
+    .map(row => ({ ...row, hasPhoto: Boolean(row.hasPhoto) }))
   const sums = totals.results[0] as { total: string; cash: string }
   const exact = (value: string) => Number.isSafeInteger(Number(value)) ? Number(value) : value
   return c.json<ExpensesPage>({
@@ -208,4 +214,74 @@ expenses.post('/:id/void', can('expense.view'), limit, async c => {
   const target = idOf(c.req.param('id'))
   const input = safeParse(voidExpense, await c.req.json().catch(() => null))
   return target && input.success ? write(c, { action: 'void', target, data: input.output }) : c.json(invalid, 400)
+})
+
+
+function expensePhoto(c: Context<App>, id: number) {
+  return c.env.DB.prepare(`SELECT r2_key AS key, content_type AS type, request_hash AS hash FROM expense_photos
+    WHERE tenant_id=? AND expense_id=?`).bind(c.var.tenantId, id).first<{ key: string; type: string; hash: string }>()
+}
+
+expenses.get('/:id/photo', can('expense.add'), async c => {
+  const id = idOf(c.req.param('id'))
+  const { tenantId, tenant, user } = c.var
+  if (!id || !await c.env.DB.prepare(`SELECT 1 FROM expenses WHERE tenant_id=? AND id=?
+    AND (?=1 OR (created_by=? AND biz_date=?))`).bind(tenantId, id,
+    Number(hasPermission(user!.role, 'expense.view')), user!.id, bizDate(tenant!)).first()) return c.notFound()
+  const photo = await expensePhoto(c, id)
+  const object = photo && await c.env.BUCKET.get(photo.key)
+  if (!object) return c.notFound()
+  return c.body(object.body, 200, {
+    'Content-Type': photo.type, 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store',
+    'Content-Security-Policy': "sandbox; default-src 'none'; frame-ancestors 'none'",
+    'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin',
+  })
+})
+
+expenses.post('/:id/photo', can('expense.add'), bodyLimit({
+  maxSize: salePhotoBytes, onError: c => c.json(invalid, 413),
+}), async c => {
+  const id = idOf(c.req.param('id'))
+  const { DB: db, BUCKET: bucket } = c.env
+  const { tenantId, tenant, user } = c.var
+  const day = businessDay(tenant!)
+  if (!id || !await db.prepare(`SELECT 1 FROM expenses WHERE tenant_id=? AND id=?
+    AND created_by=? AND biz_date=? AND status='done'`).bind(tenantId, id, user!.id, day.day).first()) return c.notFound()
+  const body = await c.req.arrayBuffer().catch(() => null)
+  if (!body) return c.json(invalid, 400)
+  if (body.byteLength > salePhotoBytes) return c.json(invalid, 413)
+  const info = imageInfo(new Uint8Array(body))
+  if (!info || info.type !== c.req.header('Content-Type') || !info.width || !info.height ||
+    info.width > salePhotoSide || info.height > salePhotoSide) return c.json(invalid, 400)
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', body)),
+    byte => byte.toString(16).padStart(2, '0')).join('')
+  const existing = await expensePhoto(c, id)
+  if (existing) return existing.hash === hash ? c.json({ saved: true }) : c.json(conflict, 409)
+  const allowance = await db.prepare(`INSERT INTO sale_photo_upload_windows(tenant_id,user_id,minute,attempts)
+    VALUES(?,?,unixepoch()/60,1) ON CONFLICT(tenant_id,user_id) DO UPDATE SET minute=excluded.minute,
+    attempts=CASE WHEN minute=excluded.minute THEN attempts+1 ELSE 1 END
+    WHERE minute<>excluded.minute OR attempts<20 RETURNING attempts`).bind(tenantId, user!.id).first()
+  if (!allowance) return c.json({ error: 'RATE_LIMITED' }, 429)
+
+  const key = `tenants/${tenantId}/expenses/${id}/${crypto.randomUUID()}`
+  await bucket.put(key, body, { httpMetadata: { contentType: info.type } })
+  try {
+    await db.batch([
+      accessGuard(c, 'create', day),
+      db.prepare(`INSERT INTO rejected_business_actions(reason) SELECT 'expense changed' WHERE NOT EXISTS (
+        SELECT 1 FROM expenses WHERE tenant_id=? AND id=? AND created_by=? AND biz_date=? AND status='done'
+      )`).bind(tenantId, id, user!.id, day.day),
+      db.prepare(`INSERT INTO expense_photos(tenant_id,expense_id,r2_key,content_type,request_hash)
+        VALUES(?,?,?,?,?)`).bind(tenantId, id, key, info.type, hash),
+      db.prepare(`INSERT INTO audit_logs(tenant_id,user_id,action,entity,entity_id)
+        VALUES(?,?,'expense.photo.add','expense',?)`).bind(tenantId, user!.id, id),
+    ])
+    return c.json({ saved: true }, 201)
+  } catch (error) {
+    const saved = await expensePhoto(c, id)
+    if (saved?.key !== key) await bucket.delete(key).catch(() => undefined)
+    if (saved) return saved.hash === hash ? c.json({ saved: true }) : c.json(conflict, 409)
+    if (guardError(error)) return c.json(changed, 409)
+    throw error
+  }
 })

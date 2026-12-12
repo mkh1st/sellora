@@ -52,7 +52,7 @@ tenants.onError((error, c) => {
 })
 
 tenants.use('*', async (c, next) => {
-  if (c.var.host.kind !== 'admin') return c.notFound()
+  if (c.var.host.kind !== 'admin' && c.var.host.kind !== 'root') return c.notFound()
   await next()
 }, can('tenant.manage'), async (c, next) => {
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.req.header('Origin') !== new URL(c.req.url).origin) {

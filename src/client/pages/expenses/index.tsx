@@ -1,3 +1,4 @@
+import { khataCopy } from '../khata/copy'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { TargetedSubmitEvent } from 'preact'
 import { safeParse } from 'valibot'
@@ -305,6 +306,8 @@ function ExpenseTracker({ actor }: { actor: SessionUser }) {
             </div>
             <div class="expense-actions">
               <Money paisa={row.amount} />
+              {row.hasPhoto && <a href={'/api/expenses/' + row.id + '/photo'} target="_blank" rel="noopener">
+                {khataCopy().expensePhoto}</a>}
               {row.status === 'void' ? <span class="expense-voided">{text.voided}</span> : canWrite && <>
                 {row.bizDate === shown.today && <Button disabled={!!pending} onClick={() => open({ action: 'correct', target: row.id, row })}>{text.correct}</Button>}
                 <Button disabled={!!pending} onClick={() => open({ action: 'void', target: row.id, row })}>{text.void}</Button>

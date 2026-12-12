@@ -5,7 +5,9 @@ async function openStatement(page: Page, type: 'customer' | 'supplier', openingD
   await page.getByLabel('Email or phone').fill('owner@example.test')
   await page.getByLabel('Password', { exact: true }).fill('inventory-local-only')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await page.getByRole('link', { name: 'More' }).click()
+  if (await page.getByRole('button', { name: 'More', exact: true }).isVisible()) {
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+  }
   await page.getByRole('link', { name: 'Customers & suppliers' }).click()
   if (type === 'supplier') await page.getByRole('button', { name: 'Suppliers', exact: true }).click()
   const name = `Statement ${crypto.randomUUID().slice(0, 8)}`

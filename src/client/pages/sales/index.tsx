@@ -255,7 +255,7 @@ function SalesPage({ actor, id }: { actor: SessionUser; id?: string }) {
             <dt>{text.paid}{sale.paymentMethod ? ` (${sale.paymentMethod === 'cash' ? text.cash : text.digital})` : ''}</dt>
             <dd><Money paisa={sale.paid} /></dd>
           </div>
-          <div><dt>{text.due}</dt><dd data-testid="sale-due"><Money paisa={sale.due} /></dd></div>
+          <div><dt>{text.due}</dt><dd data-testid="sale-due"><Money due paisa={sale.due} /></dd></div>
         </dl>
       </section>
 
@@ -304,7 +304,7 @@ function SalesPage({ actor, id }: { actor: SessionUser; id?: string }) {
                 <span>{row.bizDate} · {row.customerName ?? text.walkIn}</span>
                 <span>
                   <Money paisa={row.total} />
-                  {row.due > 0 && <> · {text.due} <Money paisa={row.due} /></>}
+                  {row.due > 0 && <> · {text.due} <Money due paisa={row.due} /></>}
                 </span>
               </span>
             </Button>

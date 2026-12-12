@@ -22,17 +22,17 @@ plugins {
 
 def twaManifest = [
     applicationId: 'com.sellora.app',
-    hostName: 'app.sellora.dplanetltd.workers.dev', // The domain being opened in the TWA.
+    hostName: 'sellora.dplanetltd.workers.dev', // The domain being opened in the TWA.
     launchUrl: '/', // The start path for the TWA. Must be relative to the domain.
-    name: 'Sellora', // The application name.
+    name: 'Sellora POS', // The application name.
     launcherName: 'Sellora', // The name shown on the Android Launcher.
-    themeColor: '#F4F6F2', // The color used for the status bar.
-    themeColorDark: '#101813', // The color used for the dark status bar.
-    navigationColor: '#F4F6F2', // The color used for the navigation bar.
-    navigationColorDark: '#101813', // The color used for the dark navbar.
-    navigationDividerColor: '#F4F6F2', // The navbar divider color.
-    navigationDividerColorDark: '#101813', // The dark navbar divider color.
-    backgroundColor: '#F4F6F2', // The color used for the splash screen background.
+    themeColor: '#10B981', // The color used for the status bar.
+    themeColorDark: '#0F172A', // The color used for the dark status bar.
+    navigationColor: '#0F172A', // The color used for the navigation bar.
+    navigationColorDark: '#0F172A', // The color used for the dark navbar.
+    navigationDividerColor: '#0F172A', // The navbar divider color.
+    navigationDividerColorDark: '#0F172A', // The dark navbar divider color.
+    backgroundColor: '#0F172A', // The color used for the splash screen background.
     enableNotifications: false, // Set to true to enable notification delegation.
     // Every shortcut must include the following fields:
     // - name: String that will show up in the shortcut.
@@ -41,13 +41,13 @@ def twaManifest = [
     // - icon: Name of the resource in the drawable folder to use as an icon.
     shortcuts: [],
     // The duration of fade out animation in milliseconds to be played when removing splash screen.
-    splashScreenFadeOutDuration: 250,
+    splashScreenFadeOutDuration: 200,
     generatorApp: 'bubblewrap-cli', // Application that generated the Android Project
     // The fallback strategy for when Trusted Web Activity is not available. Possible values are
     // 'customtabs' and 'webview'.
     fallbackType: 'customtabs',
     enableSiteSettingsShortcut: 'true',
-    orientation: 'default',
+    orientation: 'portrait',
 ]
 
 android {
@@ -57,8 +57,8 @@ android {
         applicationId "com.sellora.app"
         minSdkVersion 24
         targetSdkVersion 36
-        versionCode 1
-        versionName "1.0.0"
+        versionCode 3
+        versionName "1.0.2"
 
         // The name for the application
         resValue "string", "appName", twaManifest.name
@@ -76,12 +76,12 @@ android {
             // The URL the Web Manifest for the Progressive Web App that the TWA points to. This
             // is used by Chrome OS and Meta Quest to open the Web version of the PWA instead of
             // the TWA, as it will probably give a better user experience for non-mobile devices.
-            resValue "string", "webManifestUrl", 'https://app.sellora.dplanetltd.workers.dev/manifest.webmanifest'
+            resValue "string", "webManifestUrl", 'https://sellora.dplanetltd.workers.dev/manifest.webmanifest'
         
 
         
             // This is used by Meta Quest.
-            resValue "string", "fullScopeUrl", 'https://app.sellora.dplanetltd.workers.dev/'
+            resValue "string", "fullScopeUrl", 'https://sellora.dplanetltd.workers.dev/'
         
 
         

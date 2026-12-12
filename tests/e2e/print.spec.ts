@@ -32,7 +32,7 @@ test('renders 80mm classic, 58mm compact, A4 detailed receipts and handles missi
   await page.getByLabel('Email or phone').fill(owner)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('link', { name: 'More', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
 
   // Seed shop logo/address/mobile/footer, customer with opening due, product, and a discounted sale with due
   const seeded = await page.evaluate(async () => {
@@ -217,7 +217,7 @@ test('renders 80mm classic, 58mm compact, A4 detailed receipts and handles missi
   await page.getByLabel('Template').selectOption('compact')
   await expect(paper).toHaveAttribute('data-size', '58mm')
   await expect(paper).toHaveAttribute('data-template', 'compact')
-  await expect(paper.getByRole('img', { name: 'Shop logo' })).toHaveCount(0)
+  await expect(paper.getByRole('img', { name: 'Shop logo' })).toBeVisible()
   await expect(paper).toContainText('2 × Basmati Rice Premium')
   await expect(paper).toContainText('৳220.00')
   const pdf58 = pdfPageSizePt(await page.pdf({ preferCSSPageSize: true }))

@@ -50,3 +50,5 @@
 .khata-void > :not(.khata-void-label) { text-decoration: line-through; }
 .khata-row .khata-void-label { grid-column: 2; }
 .khata-void-label { grid-column: 3; color: var(--color-muted); font-size: .8rem; }
+.khata .khata-payment .sale-photo-button { padding-inline: 0.48rem; }
+.khata-list .expense-photo-link { min-height: auto; display: inline-flex; border: 0; }

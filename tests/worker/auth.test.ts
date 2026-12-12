@@ -100,3 +100,26 @@ test('persists only the session digest, slides expiry and refuses expired sessio
     .bind(digest).run()
   expect((await me('demo', cookie)).status).toBe(401)
 })
+
+test('supports single-host root login for shopCode tenants and super_admin', async () => {
+  await env.DB.prepare('DELETE FROM login_attempts').run()
+  const rootLogin = (body: object) => exports.default.fetch('http://localhost/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+  expect((await rootLogin({ login: 'owner@example.test', password })).status).toBe(400)
+  const shopRes = await rootLogin({ login: 'owner@example.test', password, shopCode: 'demo' })
+  expect(shopRes.status).toBe(200)
+  const shopCookie = shopRes.headers.get('set-cookie')!.split(';')[0]
+  expect(await (await exports.default.fetch('http://localhost/api/auth/me', { headers: { cookie: shopCookie } })).json()).toEqual({
+    user: { id: 1, name: 'Owner', role: 'shop_admin', tenantId: 1 },
+  })
+  expect((await exports.default.fetch('http://localhost/api/admin/tenants', { headers: { cookie: shopCookie } })).status).toBe(403)
+
+  const adminRes = await rootLogin({ login: 'admin@example.test', password, admin: true })
+  expect(adminRes.status).toBe(200)
+  const adminCookie = adminRes.headers.get('set-cookie')!.split(';')[0]
+  expect(await (await exports.default.fetch('http://localhost/api/auth/me', { headers: { cookie: adminCookie } })).json()).toEqual({
+    user: { id: 2, name: 'Platform', role: 'super_admin', tenantId: null },
+  })
+  expect((await exports.default.fetch('http://localhost/api/admin/tenants', { headers: { cookie: adminCookie } })).status).toBe(200)
+})

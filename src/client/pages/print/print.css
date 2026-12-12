@@ -140,9 +140,11 @@ html[data-receipt-size="A4"],
   gap: 2px;
 }
 
+.print-brand { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+
 .print-header img {
   max-height: 44px;
-  max-width: 64px;
+  max-width: 40px;
   object-fit: contain;
   margin-bottom: 2px;
 }
@@ -162,7 +164,9 @@ html[data-receipt-size="A4"],
   text-align: start;
 }
 
-.print-receipt[data-template="detailed"] .print-header img {
+.print-receipt[data-template="detailed"] .print-brand { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+
+.print-header img {
   max-height: 56px;
   max-width: 96px;
 }

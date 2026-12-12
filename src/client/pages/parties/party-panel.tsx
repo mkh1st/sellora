@@ -222,7 +222,7 @@ export function PartyPanel({ type, party, close, saved, archived, statement }: {
         </label>}
         {!party && canManage && <Field label={text.opening} name="openingDue" inputmode="decimal" maxLength={14} />}
       </fieldset>
-      {party && <p class="party-detail-due">{text.due} <Money paisa={party.due} /></p>}
+      {party && <p class="party-detail-due">{text.due} <Money due paisa={party.due} /></p>}
       {error && <p class="party-error" role="alert">{text[error]}</p>}
       <div class="sheet-actions">
         <Button disabled={busy} onClick={close}>{editable ? text.cancel : text.close}</Button>

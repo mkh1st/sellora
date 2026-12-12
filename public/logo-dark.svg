@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 128" fill="none">
+  <g transform="translate(8, 0)">
+    <g id="arm">
+      <path d="M77 38h21.5c3.8 0 5.4 4.8 2.5 7.3L89.5 55.5 76 42c-1.1-1.1-.6-4 1-4Z" fill="#334155"/>
+      <path d="M99 39c2 0 3-2.5 1.5-4L88.5 23.8c-2.5-2.4-5.9-3.8-9.5-3.8H53c-3.7 0-7.2 1.5-9.8 4L31.4 35.8c-2.6 2.6-4 6.1-4 9.8v6.2c0 3.7 1.5 7.2 4.1 9.8l23.8 23.8c2.2 2.2 5.8 2.2 8 0l5.6-5.6c2.2-2.2 2.2-5.8 0-8L46.5 49.4c-3.2-3.2-1-8.6 3.5-8.6L55 39h44Z" fill="#10B981"/>
+      <path d="M51 20c-4.4 5.2-5.3 13-.5 19.6-4.2-3.2-9.6-4.2-15.6-2.4 1.6-4.5 6.8-12 16.1-17.2Z" fill="#059669"/>
+    </g>
+    <use href="#arm" transform="rotate(180 64 64)"/>
+    <circle cx="37.5" cy="49" r="2.8" fill="#FFFFFF"/>
+  </g>
+  <text x="132" y="81" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="54" font-weight="800" letter-spacing="-1.5">Sellora</text>
+</svg>

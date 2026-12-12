@@ -9,12 +9,17 @@ export const resolveTenant: MiddlewareHandler<App> = async (c, next) => {
     ? sessionTenant?.subdomain === host.subdomain ? sessionTenant
       : await c.env.DB.prepare('SELECT id, subdomain, status, subscription_end, timezone FROM tenants WHERE subdomain = ?')
         .bind(host.subdomain).first<TenantRow>()
-    : host.kind === 'app' ? sessionTenant : null
+    : host.kind === 'app' || host.kind === 'root' ? sessionTenant : null
 
   if (host.kind === 'tenant' && !tenant) {
     return c.json({ error: 'TENANT_NOT_FOUND', message: 'Tenant not found' }, 404)
   }
-  if (user && (host.kind === 'admin' ? user.role !== 'super_admin' : user.tenantId === null || user.tenantId !== tenant?.id)) {
+  const roleAllowed = host.kind === 'admin'
+    ? user?.role === 'super_admin'
+    : host.kind === 'root'
+      ? (user?.role === 'super_admin' && user.tenantId === null) || (user?.tenantId !== null && user?.tenantId === tenant?.id)
+      : user?.tenantId !== null && user?.tenantId === tenant?.id
+  if (user && !roleAllowed) {
     return c.json(unauthorized, 401)
   }
   if (tenant) {

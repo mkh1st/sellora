@@ -40,6 +40,12 @@ for (const host of ['demo', 'app', 'admin']) {
       await expect(page.locator('html')).toHaveAttribute('lang', 'bn')
       await page.getByRole('button', { name: 'English' }).click()
     }
+    await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
+    if (await page.getByRole('button', { name: 'More', exact: true }).isVisible()) {
+      await page.getByRole('button', { name: 'More', exact: true }).click()
+    } else {
+      await page.locator('.desktop-account summary').click()
+    }
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
     expect(pageErrors).toEqual([])
@@ -55,6 +61,11 @@ test('shows the read-only banner and keeps browsing and sign-out available', asy
   await expect(page.getByRole('link', { name: 'Sell' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Products' }).click()
   await expect(page.getByRole('heading', { name: 'Products' })).toBeVisible()
+  if (await page.getByRole('button', { name: 'More', exact: true }).isVisible()) {
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+  } else {
+    await page.locator('.desktop-account summary').click()
+  }
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
 })
@@ -66,3 +77,22 @@ test('offers a retry when the session service is unavailable', async ({ page }) 
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
 })
+
+for (const host of ['demo', 'app']) {
+  test('expired session opens sign-in when returning or reloading on ' + host, async ({ page }) => {
+    let expired = false
+    await page.route('**/api/auth/me', route => route.fulfill(expired
+      ? { status: 401, json: { error: 'UNAUTHORIZED' } }
+      : { json: { user: { id: 2, tenantId: 1, name: 'Demo Owner', role: 'shop_admin' } } }))
+    await page.route('**/api/health', route => route.fulfill({ status: 500 }))
+    await page.goto('http://' + host + '.localhost:5174/khata')
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+    expired = true
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+    await expect(page.getByLabel('Shop code')).toHaveCount(host === 'app' ? 1 : 0)
+  })
+}

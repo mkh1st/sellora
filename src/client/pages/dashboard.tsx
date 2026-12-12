@@ -155,7 +155,7 @@ function DashboardView({ actor }: { actor: SessionUser }) {
           <span class="dash-label">{data.scope === 'own' ? text.mySales : text.todaySales}</span>
           <strong class="dash-value"><AnimatedMoney paisa={data.today.salesTotal} /></strong>
           <small class="dash-sub">
-            {text.salesCount(data.today.salesCount)} · {text.due} <Money paisa={data.today.salesDue} />
+            {text.salesCount(data.today.salesCount)} · {text.due} <Money due paisa={data.today.salesDue} />
           </small>
         </article>
 
@@ -192,12 +192,12 @@ function DashboardView({ actor }: { actor: SessionUser }) {
 
         {data.scope === 'shop' && <article class="dash-card" data-testid="kpi-receivable">
           <span class="dash-label">{text.receivable}</span>
-          <strong class="dash-value"><AnimatedMoney paisa={data.totals.receivable} /></strong>
+          <strong class={data.totals.receivable ? "dash-value due-amount" : "dash-value"}><AnimatedMoney paisa={data.totals.receivable} /></strong>
         </article>}
 
         {data.scope === 'shop' && <article class="dash-card" data-testid="kpi-payable">
           <span class="dash-label">{text.payable}</span>
-          <strong class="dash-value"><AnimatedMoney paisa={data.totals.payable} /></strong>
+          <strong class={data.totals.payable ? "dash-value due-amount" : "dash-value"}><AnimatedMoney paisa={data.totals.payable} /></strong>
         </article>}
 
         {canCatalog && <a class="dash-card dash-card-link" href="/stock/low" data-testid="low-stock-badge">
@@ -223,10 +223,10 @@ function DashboardView({ actor }: { actor: SessionUser }) {
               <Money paisa={sale.total} />
               <small>
                 {sale.paymentMethod === null
-                  ? <>{text.due} <Money paisa={sale.due} /></>
+                  ? <>{text.due} <Money due paisa={sale.due} /></>
                   : <>
                       {sale.paymentMethod === 'digital' ? text.digital : text.cash}
-                      {sale.due > 0 && <> · {text.due} <Money paisa={sale.due} /></>}
+                      {sale.due > 0 && <> · {text.due} <Money due paisa={sale.due} /></>}
                     </>}
               </small>
             </span>

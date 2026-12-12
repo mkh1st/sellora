@@ -18,9 +18,9 @@ export function ListRow({ children }: { children: ComponentChildren }) {
   return <li class="list-row">{children}</li>
 }
 
-export function Money({ paisa }: { paisa: number }) {
+export function Money({ paisa, due }: { paisa: number; due?: boolean }) {
   const formatted = new Intl.NumberFormat('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  return <span class="money">৳{formatted.format(paisa / 100)}</span>
+  return <span class={due && paisa !== 0 ? "money due-amount" : "money"}>৳{formatted.format(paisa / 100)}</span>
 }
 
 export function Toast({ children }: { children: ComponentChildren }) {
@@ -56,5 +56,5 @@ export function ConfirmSheet({ title, open, onClose, onConfirm, confirmLabel, ca
 
 export function StatusMessage() {
   const text = copy.value
-  return <p role="status">{text.loading}</p>
+  return <div class="status-loading" role="status"><img src="/loader.svg" alt="" width="40" height="40" /><span>{text.loading}</span></div>
 }

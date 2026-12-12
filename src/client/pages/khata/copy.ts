@@ -1,6 +1,7 @@
 import { language } from '../../lib/i18n'
 
 const en = {
+  title: 'Khata/Ledger', expensePhoto: 'Receipt photo',
   instant: 'Instant sale', name: 'Name or note (optional)', amount: 'Amount', received: 'Received',
   payment: 'Payment method', cash: 'Cash', digital: 'Digital', change: 'Change',
   customerSearch: 'Search customers', customer: 'Customer', chooseCustomer: 'Choose a customer for this due',
@@ -18,6 +19,7 @@ const en = {
 }
 
 const bn: typeof en = {
+  title: 'খাতা/লেজার', expensePhoto: 'রসিদের ছবি',
   instant: 'তাৎক্ষণিক বিক্রি', name: 'নাম বা বিবরণ (ঐচ্ছিক)', amount: 'টাকার পরিমাণ', received: 'পেয়েছি',
   payment: 'পরিশোধের মাধ্যম', cash: 'নগদ', digital: 'ডিজিটাল', change: 'ফেরত',
   customerSearch: 'গ্রাহক খুঁজুন', customer: 'গ্রাহক', chooseCustomer: 'এই বাকির জন্য গ্রাহক বেছে নিন',

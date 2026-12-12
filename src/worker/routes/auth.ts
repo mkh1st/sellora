@@ -10,6 +10,7 @@ const loginInput = v.object({
   login: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(254), v.toLowerCase()),
   password: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
   shopCode: v.optional(v.pipe(v.string(), v.trim(), v.toLowerCase(), v.regex(/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/))),
+  admin: v.optional(v.boolean()),
 })
 
 const invalid = { error: 'INVALID_INPUT', message: 'Invalid login input' }
@@ -19,7 +20,6 @@ const dummyHash = 'pbkdf2$sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAA
 export const auth = new Hono<App>()
 
 auth.use('*', async (c, next) => {
-  if (c.var.host.kind === 'root') return c.notFound()
   const origin = c.req.header('Origin')
   if (c.req.method === 'POST' && origin && origin !== new URL(c.req.url).origin) {
     return c.json({ error: 'FORBIDDEN', message: 'Origin denied' }, 403)
@@ -33,7 +33,11 @@ auth.post('/login', async (c) => {
   }
   const parsed = v.safeParse(loginInput, await c.req.json().catch(() => null))
   const host = c.var.host
-  if (!parsed.success || (host.kind === 'app' && !parsed.output.shopCode)) return c.json(invalid, 400)
+  if (!parsed.success) return c.json(invalid, 400)
+  const isAdminLogin = host.kind === 'admin' || (host.kind === 'root' && parsed.output.admin === true && !parsed.output.shopCode)
+  if ((host.kind === 'app' || (host.kind === 'root' && !isAdminLogin)) && !parsed.output.shopCode) {
+    return c.json(invalid, 400)
+  }
   const { login, password, shopCode } = parsed.output
   const db = c.env.DB
   const key = JSON.stringify([c.req.header('CF-Connecting-IP') ?? '', login])
@@ -54,7 +58,7 @@ auth.post('/login', async (c) => {
     WHERE u.login = ? AND u.is_active = 1 AND u.scope =
       CASE WHEN ? THEN 0 ELSE (SELECT id FROM tenants WHERE subdomain = ?) END
       AND (u.tenant_id IS NULL OR t.status = 'active')
-  `).bind(login, host.kind === 'admin' ? 1 : 0, subdomain ?? null)
+  `).bind(login, isAdminLogin ? 1 : 0, subdomain ?? null)
     .first<SessionUser & { passwordHash: string }>()
   const matches = await verifyPassword(password, user?.passwordHash ?? dummyHash)
   if (!user || !matches) return c.json(credentials, 401)

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { safeParse } from 'valibot'
 import { newExpense, type ExpensesPage } from '../../../shared/expenses'
 import { hasPermission } from '../../../shared/roles'
+import { PhotoRetry, SalePhotoPicker } from '../../components/sale-photos'
+import type { PhotoDraft } from '../../lib/image'
 import { Button, Empty, Field, Money } from '../../components/ui'
 import { api, ApiError } from '../../lib/api'
 import { copy, language } from '../../lib/i18n'
@@ -26,6 +28,10 @@ export function ExpenseQuickAdd({ actor, categories, online, onSaved }: {
   const [pending, setPending] = useState<ExpenseIntent | null>(null)
   const [notice, setNotice] = useState<Notice>()
   const [busy, setBusy] = useState(false)
+  const [photos, setPhotos] = useState<PhotoDraft[]>([])
+  const [processing, setProcessing] = useState(false)
+  const [photoExpenseId, setPhotoExpenseId] = useState<number>()
+  const photoIntent = useRef<string | undefined>(undefined)
   const writing = useRef(false)
 
   async function clear(intent: ExpenseIntent) {
@@ -56,17 +62,34 @@ export function ExpenseQuickAdd({ actor, categories, online, onSaved }: {
     onSaved()
   }
 
+  async function uploadPhoto(id: number) {
+    const draft = photos[0]
+    if (!draft || !stillSignedIn()) return
+    setPhotoExpenseId(id)
+    try {
+      await api('/expenses/' + id + '/photo', { method: 'POST', body: draft.blob })
+      if (!stillSignedIn()) return
+      setPhotos([])
+      setPhotoExpenseId(undefined)
+      onSaved()
+    } catch {
+      // The saved expense stays visible while the photo can be retried independently.
+    }
+  }
+
   const resolve = (intent: ExpenseIntent, close = false) => exclusive(async () => {
     try {
       const result = close
-        ? await api<{ state: 'committed' | 'closed' }>('/expenses/close', {
+        ? await api<{ state: 'committed' | 'closed'; id?: number }>('/expenses/close', {
           method: 'POST', body: { action: intent.action, clientRef: intent.ref, targetId: intent.target },
-        }).then(({ state }) => ({ saved: state === 'committed', closed: state === 'closed' }))
+        }).then(({ state, id }) => ({ id, saved: state === 'committed', closed: state === 'closed' }))
         : await api<{ id: number | null; closed?: boolean }>(`/expenses/pending?action=${intent.action}&clientRef=${intent.ref}`)
-          .then(({ id, closed }) => ({ saved: id !== null, closed: Boolean(closed) }))
+          .then(({ id, closed }) => ({ id, saved: id !== null, closed: Boolean(closed) }))
       if (!stillSignedIn() || (!result.saved && !result.closed)) return
       await clear(intent)
       done(result.saved ? 'saved' : 'discarded')
+      if (result.id && intent.ref === photoIntent.current) await uploadPhoto(result.id)
+      photoIntent.current = undefined
     } catch {
       setNotice('error')
     }
@@ -89,7 +112,7 @@ export function ExpenseQuickAdd({ actor, categories, online, onSaved }: {
   }, [key])
 
   const save = () => exclusive(async () => {
-    if (pending || !online) return
+    if (pending || !online || processing || photoExpenseId) return
     const clientRef = crypto.randomUUID()
     const parsed = safeParse(newExpense, {
       title, category: title, amount: parseDecimal(amount, 2), paymentMethod: method, note: '', clientRef,
@@ -110,14 +133,18 @@ export function ExpenseQuickAdd({ actor, categories, online, onSaved }: {
       intent = other ?? { action: 'create', ref: clientRef, hash }
       setPending(intent)
       if (other) return
+      photoIntent.current = intent.ref
     } catch {
       setNotice('unavailable')
       return
     }
     try {
-      await api('/expenses', { method: 'POST', body: parsed.output })
+      const { id } = await api<{ id: number }>('/expenses', { method: 'POST', body: parsed.output })
+      if (!stillSignedIn()) return
       await clear(intent)
       done('saved')
+      await uploadPhoto(id)
+      photoIntent.current = undefined
     } catch (error) {
       // A clear 4xx refusal saved nothing. Anything else stays pending until checked.
       if (error instanceof ApiError && error.status < 500 && error.error !== 'EXPENSE_CONFLICT') {
@@ -144,8 +171,13 @@ export function ExpenseQuickAdd({ actor, categories, online, onSaved }: {
           <Button aria-pressed={method === 'cash'} onClick={() => setMethod('cash')}>{text.cash}</Button>
           <Button aria-pressed={method === 'digital'} onClick={() => setMethod('digital')}>{text.digital}</Button>
         </div>
+        {!photoExpenseId && <SalePhotoPicker drafts={photos} onChange={setPhotos} slots={1}
+          disabled={!online || busy || Boolean(pending)} onProcessing={setProcessing} />}
       </div>
     </fieldset>
+    {photoExpenseId && !busy && <PhotoRetry busy={!online}
+      onRetry={() => void exclusive(() => uploadPhoto(photoExpenseId))}
+      onDiscard={() => { setPhotos([]); setPhotoExpenseId(undefined) }} />}
     {notice && <p role={success ? 'status' : 'alert'}>{text[notice]}</p>}
     {pending ? <>
       <p role="alert">{text.pending}</p>
@@ -153,7 +185,7 @@ export function ExpenseQuickAdd({ actor, categories, online, onSaved }: {
         <Button disabled={busy || !online} onClick={() => void resolve(pending)}>{text.check}</Button>
         <Button disabled={busy || !online} onClick={() => void resolve(pending, true)}>{text.discard}</Button>
       </div>
-    </> : <Button class="primary" type="submit" disabled={busy || !online}>{text.save}</Button>}
+    </> : <Button class="primary" type="submit" disabled={busy || !online || processing || Boolean(photoExpenseId)}>{text.save}</Button>}
   </form>
 }
 
@@ -190,6 +222,8 @@ export function ExpenseList({ actor, page }: { actor: SessionUser; page: Expense
           </span>
           <Money paisa={row.amount} />
           <time dateTime={row.bizDate}>{row.bizDate.split('-').reverse().join('-')}</time>
+          {row.hasPhoto && <a class="expense-photo-link" href={'/api/expenses/' + row.id + '/photo'} target="_blank" rel="noopener">
+            {khataCopy().expensePhoto}</a>}
           {row.status === 'void' && <span class="khata-void-label">{text.voided}</span>}
         </div>
       </li>)}

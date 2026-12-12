@@ -1,3 +1,4 @@
+import { Camera, ImagePlus } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { salePhotoLimit, type SalePhoto } from '../../shared/sale-photos'
 import { api } from '../lib/api'
@@ -8,7 +9,7 @@ import { Button, Field } from './ui'
 import './sale-photos.css'
 
 const en = {
-  photos: 'Sale photos', camera: 'Take photo', gallery: 'Choose from gallery', remove: 'Remove photo', reason: 'Reason for removal',
+  photos: 'Sale photos', camera: 'Take photo', gallery: 'Choose file', remove: 'Remove photo', reason: 'Reason for removal',
   failed: 'Photos could not be saved. Retry or discard them.', retry: 'Retry photos', discard: 'Discard photos',
   invalid: 'Choose a readable JPEG, PNG or WebP photo.', removeFailed: 'The photo could not be removed.',
 }
@@ -35,7 +36,7 @@ function DraftPreview({ draft }: { draft: PhotoDraft }) {
     reader.readAsDataURL(draft.blob)
     return () => { if (reader.readyState === FileReader.LOADING) reader.abort() }
   }, [draft])
-  return url && <img src={url} alt={photoCopy().photos} />
+  return url && <img src={url} alt="" />
 }
 
 export function SalePhotoPicker({ drafts, onChange, disabled, slots = salePhotoLimit, onProcessing }: {
@@ -74,14 +75,17 @@ export function SalePhotoPicker({ drafts, onChange, disabled, slots = salePhotoL
       <Button disabled={disabled || processing} onClick={() => onChange(drafts.filter(item => item.ref !== draft.ref))}>{text.remove}</Button>
     </li>)}</ul>}
     {drafts.length < slots && <div class="sale-photo-inputs">
-      {([[text.camera, 'environment'], [text.gallery, undefined]] as const).map(([label, capture]) =>
-        <Field key={label} label={label} type="file" accept="image/*" capture={capture} disabled={disabled || processing}
-          onChange={event => {
-            const input = event.currentTarget
-            const file = input.files?.[0]
-            input.value = ''
-            if (file) void select(file)
-          }} />)}
+      {([[text.camera, 'environment', Camera], [text.gallery, undefined, ImagePlus]] as const).map(([label, capture, Icon]) =>
+        <label key={label} class="button sale-photo-button">
+          <Icon size={16} aria-hidden="true" /><span>{label}</span>
+          <input class="sr-only" aria-label={label} type="file" accept="image/*" capture={capture} disabled={disabled || processing}
+            onChange={event => {
+              const input = event.currentTarget
+              const file = input.files?.[0]
+              input.value = ''
+              if (file) void select(file)
+            }} />
+        </label>)}
     </div>}
     {error && <p role="alert">{text.invalid}</p>}
   </div>

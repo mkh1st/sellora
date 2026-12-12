@@ -38,6 +38,17 @@ async function seedPosProducts(page: Page) {
   return items
 }
 
+async function paymentControls(page: Page) {
+  if (await page.locator('.pos-sticky-bar').isVisible()) {
+    await page.getByRole('button', { name: 'Pay', exact: true }).click()
+    return page.getByRole('dialog', { name: 'Payment' })
+  }
+  const cart = page.getByRole('complementary', { name: 'Cart' })
+  await expect(cart.getByRole('button', { name: 'Complete sale', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Payment' })).toHaveCount(0)
+  return cart
+}
+
 test('completes a 3-item cash sale in <= 6 taps and persists cart across reload', async ({ page }, testInfo) => {
   await openPos(page)
   const items = await seedPosProducts(page)
@@ -51,9 +62,8 @@ test('completes a 3-item cash sale in <= 6 taps and persists cart across reload'
   await expect(page.getByRole('button', { name: new RegExp(items[2].name) })).toBeVisible()
   await page.getByRole('button', { name: new RegExp(items[2].name) }).click()
 
-  // Tap 4: open Pay sheet (sticky Pay on mobile, cart Pay on desktop)
-  await page.getByRole('button', { name: 'Pay', exact: true }).first().click()
-  const payDialog = page.getByRole('dialog', { name: 'Payment' })
+  // Mobile opens Payment from the sticky bar. Desktop pays directly in the cart.
+  const payDialog = await paymentControls(page)
   await expect(payDialog).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
@@ -95,8 +105,7 @@ test('handles partial payment with customer due, undo remove and retry recovery'
   await expect(page.getByText('Removed from cart.')).toBeVisible()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
 
-  await page.getByRole('button', { name: 'Pay', exact: true }).first().click()
-  const payDialog = page.getByRole('dialog', { name: 'Payment' })
+  const payDialog = await paymentControls(page)
   await payDialog.getByLabel('Amount received (৳)', { exact: true }).fill('1')
   await expect(payDialog.getByText('Due', { exact: true })).toBeVisible()
 
@@ -105,9 +114,17 @@ test('handles partial payment with customer due, undo remove and retry recovery'
 
   await payDialog.getByRole('button', { name: 'New customer', exact: true }).click()
   const custName = 'WalkCust-' + suffix
+  const mobileNumber = '017' + String(parseInt(suffix, 16)).padStart(8, '0')
   await payDialog.getByLabel('Name', { exact: true }).fill(custName)
+  await payDialog.getByLabel('Mobile (optional)').fill(mobileNumber)
   await payDialog.getByRole('button', { name: 'Save customer', exact: true }).click()
-  await expect(payDialog.locator('strong', { hasText: custName })).toBeVisible()
+  await expect(payDialog.getByLabel('Select customer')).toHaveValue(custName)
+  await payDialog.getByRole('button', { name: 'Walk-in customer', exact: true }).click()
+  await payDialog.getByLabel('Select customer').fill(custName)
+  await expect(payDialog.getByRole('option', { name: custName + ' ' + mobileNumber })).toBeVisible()
+  await payDialog.getByLabel('Select customer').fill(mobileNumber.slice(-7))
+  await payDialog.getByRole('option', { name: custName + ' ' + mobileNumber }).click()
+  await expect(payDialog.getByLabel('Select customer')).toHaveValue(custName)
 
   // Simulate lost response once, then recover
   let dropOnce = true
@@ -142,8 +159,7 @@ test('adds a custom item and sells it, and quick-add product is owner-only and a
   await customDialog.getByRole('button', { name: 'Add to cart', exact: true }).click()
   await expect(customDialog).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Pay', exact: true }).first().click()
-  const payDialog = page.getByRole('dialog', { name: 'Payment' })
+  const payDialog = await paymentControls(page)
   await payDialog.getByRole('button', { name: 'Complete sale', exact: true }).click()
   const doneDialog = page.getByRole('dialog', { name: 'Sale completed' })
   await expect(doneDialog).toBeVisible()

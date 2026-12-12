@@ -1,6 +1,7 @@
 import type { en } from './en'
 
 export const bn: typeof en = {
+  dismiss: 'বন্ধ করুন',
   signIn: 'সাইন ইন', signOut: 'সাইন আউট', login: 'ইমেইল অথবা ফোন', password: 'পাসওয়ার্ড', shopCode: 'দোকানের কোড',
   tenantAccount: 'দোকানের কর্মক্ষেত্র', appAccount: 'আপনার দোকান খুঁজুন', adminAccount: 'প্ল্যাটফর্ম প্রশাসন',
   home: 'হোম', sell: 'বিক্রি', khata: 'খাতা', products: 'পণ্য', reports: 'প্রতিবেদন', more: 'আরও', shops: 'দোকান',

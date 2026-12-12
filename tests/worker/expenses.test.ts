@@ -162,3 +162,28 @@ test('khata ranges match reports, split cash, and force a salesman to their own 
   expect((await request('/expenses?date=' + day, sales)).status).toBe(403)
   expect((await request('/expenses?range=today')).status).toBe(401)
 })
+
+test('expense receipt photo stays private and a retry keeps one copy', async () => {
+  const owner = await login('owner')
+  const sales = await login('sales')
+  const created = await request('/expenses', owner, 'POST', expense('Expense with receipt'))
+  const { id } = await created.json<{ id: number }>()
+  const path = '/expenses/' + id + '/photo'
+  const image = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRkQAAAAASUVORK5CYII='), byte => byte.charCodeAt(0))
+  const upload = (cookie: string, body = image, from = origin) => exports.default.fetch(origin + '/api' + path, {
+    method: 'POST', headers: { Origin: from, Cookie: cookie, 'Content-Type': 'image/png' }, body,
+  })
+  expect((await upload(owner, image, 'http://other.localhost')).status).toBe(403)
+  expect((await upload(sales)).status).toBe(404)
+  expect((await upload(owner, new Uint8Array(102401))).status).toBe(413)
+  expect((await upload(owner, new Uint8Array([1, 2, 3]))).status).toBe(400)
+  expect((await upload(owner)).status).toBe(201)
+  expect((await upload(owner)).status).toBe(200)
+  expect((await request(path, sales)).status).toBe(404)
+  const photo = await request(path, owner)
+  expect(photo.headers.get('Cache-Control')).toBe('private, no-store')
+  expect(new Uint8Array(await photo.arrayBuffer())).toEqual(image)
+  expect((await env.BUCKET.list({ prefix: 'tenants/1/expenses/' + id + '/' })).objects).toHaveLength(1)
+  const page = await (await request('/expenses?range=today', owner)).json<{ expenses: { id: number; hasPhoto: boolean }[] }>()
+  expect(page.expenses).toContainEqual(expect.objectContaining({ id, hasPhoto: true }))
+})

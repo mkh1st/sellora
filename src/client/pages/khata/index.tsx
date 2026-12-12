@@ -305,7 +305,7 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
     : null
   const signed = (paisa: number) => <>{paisa < 0 && '−'}<Money paisa={Math.abs(paisa)} /></>
   return <section class="route-panel khata">
-    <h2>{common.khata}</h2>
+    <h2>{text.title}</h2>
     <div class="khata-controls khata-tabs" role="group" aria-label={text.section}>
       <Button aria-pressed={tab === 'sales'} onClick={() => setTab('sales')}>{text.salesTab}</Button>
       <Button aria-pressed={tab === 'expenses'} onClick={() => setTab('expenses')}>{text.expensesTab}</Button>
@@ -329,6 +329,8 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
             <Button aria-pressed={method === 'cash'} onClick={() => setMethod('cash')}>{text.cash}</Button>
             <Button aria-pressed={method === 'digital'} onClick={() => setMethod('digital')}>{text.digital}</Button>
           </div>
+          {!photoSaleId && <SalePhotoPicker drafts={photos} onChange={setPhotos} onProcessing={setProcessingPhoto}
+            disabled={busy || Boolean(pending) || !online} />}
           {method === 'cash' && Number.isFinite(change) && <output class={change < 0 ? 'khata-short' : undefined}>
             {change < 0 ? text.due : text.change} <Money paisa={Math.abs(change)} />
           </output>}
@@ -347,8 +349,6 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
           </label>
           {customerError && <p role="alert">{text.customerError}</p>}
         </>}
-        {!photoSaleId && <SalePhotoPicker drafts={photos} onChange={setPhotos} onProcessing={setProcessingPhoto}
-          disabled={busy || Boolean(pending) || !online} />}
       </fieldset>
       {photoSaleId && !uploadingPhotos && <PhotoRetry busy={!online || busy}
         onRetry={() => void savePhotos(photoSaleId, photos)}
@@ -387,7 +387,7 @@ export default function Khata({ actor }: { actor: SessionUser; path?: string }) 
         <dl class="khata-totals">
           <div><dt>{text.total}</dt><dd><Money paisa={history.totals.total} /></dd></div>
           <div><dt>{text.paid}</dt><dd><Money paisa={history.totals.paid} /></dd></div>
-          <div><dt>{text.due}</dt><dd><Money paisa={history.totals.due} /></dd></div>
+          <div><dt>{text.due}</dt><dd><Money due paisa={history.totals.due} /></dd></div>
         </dl>
         {!history.sales.length && <Empty>{text.empty}</Empty>}
         <ul class="khata-list">

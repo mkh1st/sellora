@@ -19,12 +19,12 @@ type Picker = 'category' | 'brand' | 'unit'
 type Catalog = Record<Picker | 'attribute' | 'attribute_value', CatalogItem[]>
 type Value = { attributeId: number; valueId: number }
 type VariantDraft = {
-  id?: number; name: string; barcode: string; salePrice: string; lowStock: string
+  id?: number; draftId?: string; named?: boolean; name: string; barcode: string; salePrice: string; lowStock: string
   openingStock: string; openingValue: string; stock?: number; isActive: boolean; values: Value[]
 }
 const catalogTypes = ['category', 'brand', 'unit', 'attribute', 'attribute_value'] as const
 const blankVariant = (): VariantDraft => ({
-  name: 'Default', barcode: '', salePrice: '', lowStock: '', openingStock: '', openingValue: '', isActive: true, values: [],
+  draftId: globalThis.crypto?.randomUUID?.(), name: 'Default', barcode: '', salePrice: '', lowStock: '', openingStock: '', openingValue: '', isActive: true, values: [],
 })
 const display = (value: number, scale: number) => String(value / scale)
 
@@ -111,6 +111,25 @@ function Editor({ product, catalog, setCatalog, onRefresh }: {
     setVariants(previous => previous.map((variant, i) => i === index ? { ...variant, ...patch } : variant))
   }
 
+  function addVariant() {
+    const placeholder = variants.length === 1 && !variants[0].id && !variants[0].values.length && variants[0].name === 'Default'
+    const newVariant = {
+      ...blankVariant(), named: true, name: '', salePrice: variants[0]?.salePrice ?? '', lowStock: variants[0]?.lowStock ?? '',
+    }
+    setVariants(placeholder ? [{ ...variants[0], named: true, name: '' }] : [...variants, newVariant])
+    setMessage('')
+  }
+
+  function fillOpeningValue(index: number) {
+    const quantity = parseDecimal(variants[index].openingStock, 3)
+    if (purchasePrice === null || converted === null || !Number.isSafeInteger(quantity) || quantity <= 0) return
+    const divisor = BigInt(unitRate)
+    const total = (BigInt(purchasePrice) * BigInt(quantity) + divisor / 2n) / divisor
+    if (total > 1_000_000_000_000n) { setMessage(text.invalid); return }
+    changeVariant(index, { openingValue: display(Number(total), 100) })
+    setMessage('')
+  }
+
   function generate() {
     const groups = catalog.attribute.map(attribute => catalog.attribute_value.filter(value =>
       value.parentId === attribute.id && selected.includes(value.id))).filter(values => values.length)
@@ -140,13 +159,16 @@ function Editor({ product, catalog, setCatalog, onRefresh }: {
 
   function picker(code: string, label: string, type: Picker, id: number, change: (id: number) => void, empty: string) {
     return <div class="product-stack">
-      <label class="field"><span>{label}</span><select value={String(id)} disabled={disabled}
+      <div class="field-title">
+        <label for={'product-' + code}>{label}</label>
+        {!disabled && <Button class="quick-add-button" aria-expanded={quickAdd === code} aria-label={text.addOption + ' ' + label}
+          onClick={() => setQuickAdd(quickAdd === code ? undefined : code)}>+</Button>}
+      </div>
+      <div class="field"><select id={'product-' + code} value={String(id)} disabled={disabled}
         onChange={event => change(Number(event.currentTarget.value))}>
         <option value="0">{empty}</option>
         {catalog[type].map(item => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
-      </select></label>
-      {!disabled && <Button class="quiet" aria-expanded={quickAdd === code} aria-label={text.addOption + ' ' + label}
-        onClick={() => setQuickAdd(quickAdd === code ? undefined : code)}>{text.addOption}</Button>}
+      </select></div>
       {quickAdd === code && !disabled && <CatalogQuickAdd type={type} onAdd={item => {
         setCatalog({ ...catalog, [type]: [...catalog[type].filter(existing => existing.id !== item.id), item] })
         change(item.id)
@@ -264,10 +286,15 @@ function Editor({ product, catalog, setCatalog, onRefresh }: {
         {distinctPurchaseUnit && field(text.rate, rate, setRate, true, true)}
         {showCost && field(text.price, price, setPrice, true)}
       </div>
+      {distinctPurchaseUnit && <small>{text.rateHelp}</small>}
+      {showCost && <small>{text.purchaseHelp}</small>}
       {showCost && converted !== null && <p>{text.converted} <Money paisa={converted} /></p>}
     </section>
     <section class="product-section">
-      <h3>{text.variants}</h3>
+      <div class="product-toolbar">
+        <h3>{text.variants}</h3>
+        {!disabled && <Button onClick={addVariant} disabled={variants.length >= 24}>{text.addVariant}</Button>}
+      </div>
       {!disabled && <details>
         <summary>{text.chooseAttributes}</summary>
         {catalog.attribute.map(attribute => {
@@ -287,8 +314,8 @@ function Editor({ product, catalog, setCatalog, onRefresh }: {
         <Button onClick={generate} disabled={!selected.length}>{text.generate}</Button>
       </details>}
       <div class="product-variants">
-        {variants.map((variant, index) => <div class="product-variant" key={variant.id ?? variant.values.map(value => value.valueId).join(',')}>
-          <div class="product-toolbar"><h4>{variant.name === 'Default' ? text.defaultVariant : variant.name}</h4>
+        {variants.map((variant, index) => <div class="product-variant" key={variant.id ?? variant.draftId}>
+          <div class="product-toolbar"><h4>{variant.name === 'Default' ? text.defaultVariant : variant.name || text.variantName}</h4>
             {!disabled && (variant.id && (!variant.isActive || variants.some((other, i) => i !== index && other.isActive))
               ? <Button onClick={() => changeVariant(index, { isActive: !variant.isActive })}>
                 {variant.isActive ? text.archiveVariant : text.restoreVariant}
@@ -298,7 +325,7 @@ function Editor({ product, catalog, setCatalog, onRefresh }: {
             {!variant.isActive && <small>{text.archived}</small>}
           </div>
           <div class="product-fields">
-            {variant.values.length > 0 && field(text.variantName, variant.name, value => changeVariant(index, { name: value }), false, true)}
+            {(variant.named || variant.values.length > 0 || variant.name !== 'Default') && field(text.variantName, variant.name, value => changeVariant(index, { name: value }), false, true)}
             {field(text.salePrice, variant.salePrice, value => changeVariant(index, { salePrice: value }), true, true)}
             {field(text.barcode, variant.barcode, value => changeVariant(index, { barcode: value }))}
             {field(text.lowStock, variant.lowStock, value => changeVariant(index, { lowStock: value }), true)}
@@ -319,7 +346,11 @@ function Editor({ product, catalog, setCatalog, onRefresh }: {
               {showCost && field(text.openingValue, variant.openingValue, value => changeVariant(index, { openingValue: value }), true)}
             </>}
           </div>
-          {!variant.id && showCost && <small>{text.openingHint}</small>}
+          {!variant.id && showCost && <>
+            <small>{text.openingHint}</small>
+            {converted !== null && !disabled && parseDecimal(variant.openingStock, 3) > 0 &&
+              <Button onClick={() => fillOpeningValue(index)}>{text.fillOpeningValue}</Button>}
+          </>}
         </div>)}
       </div>
     </section>

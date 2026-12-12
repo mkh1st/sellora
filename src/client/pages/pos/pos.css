@@ -206,3 +206,59 @@
     top: 1rem;
   }
 }
+.pos-payment {
+  border-top: 1px solid var(--color-line);
+  padding-top: 0.75rem;
+}
+
+.pos-customer {
+  position: relative;
+}
+
+.pos-customer [role="listbox"]:not([hidden]) {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  max-height: 11rem;
+  overflow: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 0.65rem;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+}
+
+.pos-customer [role="listbox"]:empty {
+  display: none;
+}
+
+.pos-customer [role="option"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  min-height: 44px;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pos-customer [role="option"]:hover,
+.pos-customer [aria-selected="true"] {
+  background: var(--color-brand);
+  color: var(--color-brand-ink);
+}
+
+@media (min-width: 800px) {
+  .pos-desktop-cart {
+    max-height: calc(100dvh - 3rem);
+    overflow-y: auto;
+  }
+
+  .pos-desktop-cart .pos-payment .sheet-actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--color-surface);
+  }
+}

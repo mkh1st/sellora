@@ -96,6 +96,17 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
   const [categoryId, setCategoryId] = useState<number | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
   const [cartOpen, setCartOpen] = useState(false)
+  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 800px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 800px)')
+    const sync = () => {
+      setDesktop(media.matches)
+      setCartOpen(false)
+      setPayOpen(false)
+    }
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
   const [payOpen, setPayOpen] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
@@ -317,6 +328,7 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
     saleUnitId: number
     purchasePrice: number | null
     openingStock: number
+    openingValue: number | null
     unitName: string
   }) {
     if (!writable || !canManageCatalog || quickInFlight.current) return
@@ -328,6 +340,7 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
       variants: [{
         salePrice: args.salePrice,
         ...(args.openingStock > 0 ? { openingStock: args.openingStock } : {}),
+        ...(args.openingValue !== null ? { openingValue: args.openingValue } : {}),
       }],
     }
     const check = safeParse(newProduct, { ...details, clientRef: '00000000-0000-4000-8000-000000000000' })
@@ -552,21 +565,43 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
     }
   }
 
+  const payment = <PaymentControls
+      inline={desktop}
+      hasLines={state.lines.length > 0}
+      onClose={() => setPayOpen(false)}
+      subtotal={totals.subtotal}
+      initialDiscount={state.discount}
+      initialNote={state.note}
+      pending={pending}
+      checked={checked}
+      busy={busy}
+      notice={notice}
+      onCheck={() => void recoverPending(false)}
+      onCancelPending={() => void recoverPending(true)}
+      onSubmit={args => {
+        setCartDiscount(args.discount)
+        setCartNote(args.note)
+        void checkout(args)
+      }} />
+
   return <section class="route-panel pos-layout">
-    <div class="pos-stack">
+    <div class="pos-stack" inert={busy}>
       <div class="pos-search-bar">
-        <label class="field">
-          <span>{text.search}</span>
-          <input ref={searchRef} type="search" value={search} autoComplete="off"
+        <div class="field">
+          <div class="field-title">
+            <label for="pos-product-search">{text.search}</label>
+            {canManageCatalog && <Button class="quick-add-button" aria-label={text.quickAddProduct} title={text.quickAddProduct}
+              onClick={() => { setQuickNotice(''); setQuickAddOpen(true) }} disabled={!writable}>+</Button>}
+          </div>
+          <input id="pos-product-search" ref={searchRef} type="search" value={search} autoComplete="off"
             onInput={e => setSearch(e.currentTarget.value)}
             onKeyDown={e => handleSearchKey(e.key)} />
-        </label>
+        </div>
         <Button onClick={() => setScanOpen(true)}>{text.scan}</Button>
       </div>
 
       <div class="pos-quick-actions">
         <Button onClick={() => setCustomOpen(true)}>{text.customItem}</Button>
-        {canManageCatalog && <Button onClick={() => { setQuickNotice(''); setQuickAddOpen(true) }} disabled={!writable}>{text.quickAddProduct}</Button>}
       </div>
 
       {quickPending && canManageCatalog && <div class="pos-stack">
@@ -624,12 +659,15 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
       </div> : <Empty>{items.length ? text.emptyMatches : text.emptyCatalog}</Empty>)}
     </div>
 
-    <aside class="pos-desktop-cart" aria-label={text.cartTitle}>
+    {desktop && <aside class="pos-desktop-cart" aria-label={text.cartTitle}>
       <h3>{text.cartTitle}</h3>
-      <CartPanel lines={state.lines} subtotal={totals.subtotal} discount={totals.discount} total={totals.total}
-        onEdit={setEditIndex} onRemove={handleRemove} onClear={clearCart}
-        onPay={() => { setNotice(''); setPayOpen(true) }} writable={writable} />
-    </aside>
+      <div inert={busy}>
+        <CartPanel lines={state.lines} subtotal={totals.subtotal} discount={totals.discount} total={totals.total}
+          onEdit={setEditIndex} onRemove={handleRemove} onClear={clearCart}
+          writable={writable} showSummary={!writable} />
+      </div>
+      {writable && (state.lines.length > 0 || pending) && payment}
+    </aside>}
 
     {state.lines.length > 0 && <div class="pos-sticky-bar">
       <Button onClick={() => setCartOpen(true)}>{text.itemsCount(state.lines.length)} · <Money paisa={totals.total} /></Button>
@@ -671,22 +709,9 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
       onClose={() => setQuickAddOpen(false)}
       onSubmit={args => void submitQuickAdd(args)} />}
 
-    {payOpen && <PaySheet
-      subtotal={totals.subtotal}
-      initialDiscount={state.discount}
-      initialNote={state.note}
-      pending={pending}
-      checked={checked}
-      busy={busy}
-      notice={notice}
-      onCheck={() => void recoverPending(false)}
-      onCancelPending={() => void recoverPending(true)}
-      onClose={() => setPayOpen(false)}
-      onSubmit={args => {
-        setCartDiscount(args.discount)
-        setCartNote(args.note)
-        void checkout(args)
-      }} />}
+    {!desktop && payOpen && state.lines.length > 0 && <Sheet title={text.payTitle} open onClose={() => setPayOpen(false)} busy={busy}>
+      {payment}
+    </Sheet>}
 
     {receiptResult && <Sheet title={text.saleDone} open onClose={() => setReceiptResult(null)}>
       <div class="pos-stack">
@@ -695,7 +720,7 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
           <div><dt>{text.total}</dt><dd><Money paisa={receiptResult.sale.total} /></dd></div>
           <div><dt>{text.received}</dt><dd><Money paisa={receiptResult.sale.paid + receiptResult.change} /></dd></div>
           {receiptResult.change > 0 && <div><dt>{text.change}</dt><dd><Money paisa={receiptResult.change} /></dd></div>}
-          {receiptResult.sale.due > 0 && <div><dt>{text.due}</dt><dd><Money paisa={receiptResult.sale.due} /></dd></div>}
+          {receiptResult.sale.due > 0 && <div><dt>{text.due}</dt><dd><Money due paisa={receiptResult.sale.due} /></dd></div>}
         </dl>
         <SalePhotoStrip key={receiptResult.sale.id} saleId={receiptResult.sale.id}
           editable={writable && receiptResult.sale.status === 'done'} />
@@ -717,9 +742,9 @@ function PosWorkspace({ actor }: { actor: SessionUser }) {
   </section>
 }
 
-function CartPanel({ lines, subtotal, discount, total, onEdit, onRemove, onClear, onPay, writable }: {
-  lines: CartLine[]; subtotal: number; discount: number; total: number; writable: boolean
-  onEdit: (index: number) => void; onRemove: (index: number) => void; onClear: () => void; onPay: () => void
+function CartPanel({ lines, subtotal, discount, total, onEdit, onRemove, onClear, onPay, writable, showSummary = true }: {
+  lines: CartLine[]; subtotal: number; discount: number; total: number; writable: boolean; showSummary?: boolean
+  onEdit: (index: number) => void; onRemove: (index: number) => void; onClear: () => void; onPay?: () => void
 }) {
   const text = posCopy()
   if (!lines.length) return <Empty>{text.emptyCart}</Empty>
@@ -739,14 +764,14 @@ function CartPanel({ lines, subtotal, discount, total, onEdit, onRemove, onClear
         </div>
       </li>)}
     </ul>
-    <dl class="pos-summary">
+    {showSummary && <dl class="pos-summary">
       <div><dt>{text.subtotal}</dt><dd><Money paisa={subtotal} /></dd></div>
       {discount > 0 && <div><dt>{text.discount}</dt><dd><Money paisa={discount} /></dd></div>}
       <div><dt><strong>{text.total}</strong></dt><dd><strong><Money paisa={total} /></strong></dd></div>
-    </dl>
+    </dl>}
     <div class="pos-cart-actions">
       <Button onClick={onClear}>{text.clear}</Button>
-      {writable && <Button class="primary" onClick={onPay}>{text.pay}</Button>}
+      {writable && onPay && <Button class="primary" onClick={onPay}>{text.pay}</Button>}
     </div>
   </div>
 }
@@ -859,6 +884,7 @@ function QuickAddProductSheet({ showCost, pending, checked, busy, notice, onChec
     saleUnitId: number
     purchasePrice: number | null
     openingStock: number
+    openingValue: number | null
     unitName: string
   }) => void
 }) {
@@ -869,6 +895,7 @@ function QuickAddProductSheet({ showCost, pending, checked, busy, notice, onChec
   const [saleUnitId, setSaleUnitId] = useState(0)
   const [purchasePriceText, setPurchasePriceText] = useState('')
   const [openingStockText, setOpeningStockText] = useState('')
+  const [openingValueText, setOpeningValueText] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -896,10 +923,12 @@ function QuickAddProductSheet({ showCost, pending, checked, busy, notice, onChec
     if (busy || !units) return
     const salePrice = parseScaled(salePriceText, 2)
     const purchasePrice = showCost && purchasePriceText.trim() ? parseScaled(purchasePriceText, 2) : null
+    const openingValue = showCost && openingValueText.trim() ? parseScaled(openingValueText, 2) : null
     const openingStock = openingStockText.trim() ? parseScaled(openingStockText, 3) : 0
     if (!name.trim() || !saleUnitId || !salePrice || salePrice <= 0
       || (showCost && purchasePriceText.trim() && purchasePrice === null)
-      || (openingStockText.trim() && openingStock === null)) {
+      || (openingStockText.trim() && openingStock === null)
+      || (showCost && openingValueText.trim() && (openingValue === null || !openingStock))) {
       setError(text.quickAddInvalid)
       return
     }
@@ -911,6 +940,7 @@ function QuickAddProductSheet({ showCost, pending, checked, busy, notice, onChec
       saleUnitId,
       purchasePrice,
       openingStock: openingStock ?? 0,
+      openingValue,
       unitName,
     })
   }
@@ -943,6 +973,9 @@ function QuickAddProductSheet({ showCost, pending, checked, busy, notice, onChec
         onInput={e => { setPurchasePriceText(e.currentTarget.value); setError('') }} />}
       <Field label={text.openingStock} type="text" inputMode="decimal" value={openingStockText} disabled={busy}
         onInput={e => { setOpeningStockText(e.currentTarget.value); setError('') }} />
+      {showCost && (parseScaled(openingStockText, 3) ?? 0) > 0 &&
+        <Field label={text.openingValue} inputMode="decimal" value={openingValueText} disabled={busy}
+          onInput={e => { setOpeningValueText(e.currentTarget.value); setError('') }} />}
       {alertMessage && <p role="alert">{alertMessage}</p>}
       <div class="sheet-actions">
         <Button onClick={onClose} disabled={busy}>{text.close}</Button>
@@ -954,8 +987,8 @@ function QuickAddProductSheet({ showCost, pending, checked, busy, notice, onChec
   </Sheet>
 }
 
-function PaySheet({ subtotal, initialDiscount, initialNote, pending, checked, busy, notice, onCheck, onCancelPending, onClose, onSubmit }: {
-  subtotal: number; initialDiscount: number; initialNote: string
+function PaymentControls({ inline, hasLines, subtotal, initialDiscount, initialNote, pending, checked, busy, notice, onCheck, onCancelPending, onClose, onSubmit }: {
+  inline: boolean; hasLines: boolean; subtotal: number; initialDiscount: number; initialNote: string
   pending: SaleIntent | null; checked: boolean; busy: boolean; notice: string
   onCheck: () => void; onCancelPending: () => void; onClose: () => void
   onSubmit: (args: { customerId: number | null; received: number; method: PaymentMethod; discount: number; note: string }) => void
@@ -965,60 +998,88 @@ function PaySheet({ subtotal, initialDiscount, initialNote, pending, checked, bu
   const discount = Math.min(parseScaled(discountText || '0', 2) ?? 0, subtotal)
   const total = Math.max(0, subtotal - discount)
 
-  const [receivedText, setReceivedText] = useState(String(total / 100))
+  const [receivedText, setReceivedText] = useState<string | null>(null)
   const [method, setMethod] = useState<PaymentMethod>('cash')
   const [note, setNote] = useState(initialNote)
   const [customerId, setCustomerId] = useState<number | null>(null)
   const [customerName, setCustomerName] = useState('')
   const [customerSearch, setCustomerSearch] = useState('')
-  const [customers, setCustomers] = useState<Party[]>([])
+  const [lookup, setLookup] = useState<{ query: string; results: Party[] | null }>()
+  const [searching, setSearching] = useState(false)
+  const [activeResult, setActiveResult] = useState(-1)
+  const [customerError, setCustomerError] = useState(false)
+  const [savingCustomer, setSavingCustomer] = useState(false)
+  const customerRef = useRef(crypto.randomUUID())
+  const query = customerSearch.trim().replace(/[০-৯]/g, digit => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+  const customers = lookup?.query === query ? lookup.results : undefined
   const [addingCustomer, setAddingCustomer] = useState(false)
   const [newName, setNewName] = useState('')
   const [newMobile, setNewMobile] = useState('')
 
   useEffect(() => {
+    if (!searching || !query) return
     const controller = new AbortController()
-    const q = customerSearch.trim() ? '&q=' + encodeURIComponent(customerSearch.trim()) : ''
-    void api<{ parties: Party[] }>('/parties?type=customer' + q, { signal: controller.signal })
-      .then(res => { if (!controller.signal.aborted) setCustomers(res.parties.filter(p => p.isActive)) })
-      .catch(() => {})
-    return () => controller.abort()
-  }, [customerSearch])
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ type: 'customer', q: query })
+      void api<{ parties: Party[] }>('/parties?' + params, { signal: controller.signal })
+        .then(res => {
+          if (!controller.signal.aborted) setLookup({ query, results: res.parties })
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setLookup({ query, results: null })
+        })
+    }, 150)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [searching, query])
 
-  const received = parseScaled(receivedText || '0', 2) ?? 0
+  const receivedValue = receivedText ?? String(total / 100)
+  const parsedReceived = parseScaled(receivedValue || '0', 2)
+  const received = parsedReceived ?? 0
   const change = Math.max(0, received - total)
   const due = Math.max(0, total - received)
 
   function padPress(key: string) {
     if (key === 'clear') setReceivedText('')
-    else if (key === 'back') setReceivedText(v => v.slice(0, -1))
-    else setReceivedText(v => (key === '.' && v.includes('.')) ? v : v + key)
+    else if (key === 'back') setReceivedText(receivedValue.slice(0, -1))
+    else setReceivedText(v => (key === '.' && v?.includes('.')) ? v : (v ?? '') + key)
+  }
+
+  function selectCustomer(party: Party) {
+    setCustomerId(party.id)
+    setCustomerName(party.name)
+    setSearching(false)
+    setCustomerSearch('')
+    setActiveResult(-1)
   }
 
   async function createCustomer() {
-    if (!newName.trim()) return
-    const res = await api<{ party: Party }>('/parties', {
-      method: 'POST',
-      body: {
-        clientRef: crypto.randomUUID(),
-        type: 'customer',
-        customerCategory: 'b2c',
-        name: newName.trim(),
-        mobile: newMobile.trim() || null,
-        address: null,
-        openingDue: 0,
-      },
-    })
-    setCustomers(prev => [res.party, ...prev])
-    setCustomerId(res.party.id)
-    setCustomerName(res.party.name)
-    setAddingCustomer(false)
-    setNewName('')
-    setNewMobile('')
+    if (!newName.trim() || savingCustomer) return
+    setSavingCustomer(true)
+    setCustomerError(false)
+    try {
+      const res = await api<{ party: Party }>('/parties', {
+        method: 'POST',
+        body: {
+          clientRef: customerRef.current, type: 'customer', customerCategory: 'b2c',
+          name: newName.trim(), mobile: newMobile.trim() || null, address: null, openingDue: 0,
+        },
+      })
+      selectCustomer(res.party)
+      setAddingCustomer(false)
+      setNewName('')
+      setNewMobile('')
+      customerRef.current = crypto.randomUUID()
+    } catch {
+      setCustomerError(true)
+    } finally {
+      setSavingCustomer(false)
+    }
   }
 
-  return <Sheet title={text.payTitle} open onClose={onClose} busy={busy}>
-    <div class="pos-stack">
+  return <div class="pos-stack pos-payment">
       {pending && <div class="pos-stack">
         <p role="alert">{checked ? text.retryNotice : text.pendingNotice}</p>
         <div class="sheet-actions">
@@ -1031,15 +1092,13 @@ function PaySheet({ subtotal, initialDiscount, initialNote, pending, checked, bu
         <div><dt>{text.subtotal}</dt><dd><Money paisa={subtotal} /></dd></div>
         <div><dt><strong>{text.total}</strong></dt><dd><strong><Money paisa={total} /></strong></dd></div>
         {change > 0 && <div><dt>{text.change}</dt><dd><Money paisa={change} /></dd></div>}
-        {due > 0 && <div><dt>{text.due}</dt><dd><Money paisa={due} /></dd></div>}
+        {due > 0 && <div><dt>{text.due}</dt><dd><Money due paisa={due} /></dd></div>}
       </dl>
 
       <Field label={text.discount} type="text" inputMode="decimal" disabled={busy}
         value={discountText} onInput={e => {
           const val = e.currentTarget.value
           setDiscountText(val)
-          const d = Math.min(parseScaled(val || '0', 2) ?? 0, subtotal)
-          setReceivedText(String(Math.max(0, subtotal - d) / 100))
         }} />
 
       <div class="pos-cart-actions" role="group" aria-label={text.method}>
@@ -1048,51 +1107,100 @@ function PaySheet({ subtotal, initialDiscount, initialNote, pending, checked, bu
       </div>
 
       <Field label={text.received} type="text" inputMode="decimal" disabled={busy}
-        value={receivedText} onInput={e => setReceivedText(e.currentTarget.value)} />
+        value={receivedValue} onInput={e => setReceivedText(e.currentTarget.value)} />
 
       <div class="pos-quick-notes">
-        <Button disabled={busy} onClick={() => setReceivedText(String(total / 100))}>{text.exact}</Button>
+        <Button disabled={busy} onClick={() => setReceivedText(null)}>{text.exact}</Button>
         {[100, 500, 1000].map(amt =>
           <Button key={amt} disabled={busy} onClick={() => setReceivedText(String(amt))}>৳{amt}</Button>)}
       </div>
 
-      <div class="pos-numpad">
+      {!inline && <details><summary>{text.keypad}</summary><div class="pos-numpad">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map(k =>
           <Button key={k} disabled={busy} onClick={() => padPress(k)}>{k === 'back' ? text.backspace : k}</Button>)}
         <Button disabled={busy} onClick={() => padPress('clear')}>{text.clearKey}</Button>
-      </div>
+      </div></details>}
 
-      {(due > 0 || customerId !== null || addingCustomer) ? <div class="pos-stack">
-        <div class="pos-cart-row">
-          <span>{text.customer}: <strong>{customerName || text.walkIn}</strong></span>
-          <Button disabled={busy} onClick={() => setAddingCustomer(v => !v)}>{text.addCustomer}</Button>
+      <div class="pos-customer">
+        <Field label={text.chooseCustomer} type="search" role="combobox" list={undefined} autoComplete="off" maxLength={120}
+          aria-expanded={searching && Boolean(query)} aria-controls="pos-customer-results"
+          aria-activedescendant={searching && customers?.[activeResult] ? 'pos-customer-' + customers[activeResult].id : undefined}
+          aria-autocomplete="list" placeholder={text.searchCustomer} disabled={busy || addingCustomer}
+          value={searching ? customerSearch : customerName}
+          onFocus={event => {
+            setSearching(true)
+            setCustomerSearch(customerName)
+            event.currentTarget.select()
+          }}
+          onBlur={() => setSearching(false)}
+          onInput={event => {
+            setSearching(true)
+            setCustomerSearch(event.currentTarget.value)
+            setActiveResult(-1)
+          }}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && searching) {
+              event.stopPropagation()
+              setSearching(false)
+              event.currentTarget.blur()
+            }
+            if (!searching || !customers?.length) return
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              const next = event.key === 'ArrowDown' ? activeResult + 1 : (activeResult < 0 ? customers.length - 1 : activeResult - 1)
+              const index = Math.max(0, Math.min(next, customers.length - 1))
+              setActiveResult(index)
+              document.getElementById('pos-customer-' + customers[index].id)?.scrollIntoView({ block: 'nearest' })
+            }
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              const party = customers[activeResult] ?? (customers.length === 1 ? customers[0] : undefined)
+              if (party) selectCustomer(party)
+            }
+          }} />
+        <div id="pos-customer-results" role="listbox" aria-label={text.chooseCustomer} hidden={!searching || !query}>
+          {searching && query && customers?.map((party, index) => <button type="button" role="option" tabIndex={-1}
+            key={party.id} id={'pos-customer-' + party.id} aria-selected={index === activeResult}
+            onPointerDown={event => event.preventDefault()} onClick={() => selectCustomer(party)}>
+            <strong>{party.name}</strong>{party.mobile && <span>{party.mobile}</span>}
+          </button>)}
         </div>
-        {addingCustomer ? <div class="pos-stack">
-          <Field label={text.customerName} value={newName} onInput={e => setNewName(e.currentTarget.value)} />
-          <Field label={text.customerMobile} value={newMobile} onInput={e => setNewMobile(e.currentTarget.value)} />
-          <Button class="primary" onClick={() => void createCustomer()}>{text.saveCustomer}</Button>
-        </div> : <>
-          <Field label={text.chooseCustomer} type="search" value={customerSearch} onInput={e => setCustomerSearch(e.currentTarget.value)} />
-          <select value={customerId ? String(customerId) : ''} onChange={e => {
-            const id = Number(e.currentTarget.value) || null
-            setCustomerId(id)
-            setCustomerName(customers.find(c => c.id === id)?.name ?? '')
-          }}>
-            <option value="">{text.walkIn}</option>
-            {customers.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-          </select>
-        </>}
-      </div> : <Button disabled={busy} onClick={() => setCustomerId(0)}>{text.chooseCustomer}</Button>}
+        {searching && query && !customers?.length && <small role="status">
+          {customers === undefined ? copy.value.loading : customers === null ? text.customerSearchError : text.noCustomers}
+        </small>}
+      </div>
+      <div class="pos-cart-actions">
+        {customerId !== null && <Button disabled={busy} onClick={() => {
+          setCustomerId(null)
+          setCustomerName('')
+          setCustomerSearch('')
+        }}>{text.walkIn}</Button>}
+        <Button disabled={busy || savingCustomer} onClick={() => setAddingCustomer(value => !value)}>
+          {addingCustomer ? text.close : text.addCustomer}
+        </Button>
+      </div>
+      {addingCustomer && <div class="pos-stack">
+        <Field label={text.customerName} value={newName} disabled={savingCustomer} onInput={e => {
+          setNewName(e.currentTarget.value)
+          customerRef.current = crypto.randomUUID()
+        }} />
+        <Field label={text.customerMobile} value={newMobile} type="tel" disabled={savingCustomer} onInput={e => {
+          setNewMobile(e.currentTarget.value)
+          customerRef.current = crypto.randomUUID()
+        }} />
+        <Button disabled={savingCustomer || !newName.trim()} onClick={() => void createCustomer()}>{text.saveCustomer}</Button>
+        {customerError && <small role="alert">{text.customerSaveError}</small>}
+      </div>}
 
       <Field label={text.note} value={note} maxLength={500} disabled={busy} onInput={e => setNote(e.currentTarget.value)} />
 
       {notice && <p role="alert">{notice}</p>}
 
       <div class="sheet-actions">
-        <Button onClick={onClose} disabled={busy}>{text.close}</Button>
-        <Button class="primary" disabled={busy || Boolean(pending && !checked)}
+        {!inline && <Button onClick={onClose} disabled={busy}>{text.close}</Button>}
+        <Button class="primary" disabled={!hasLines || busy || addingCustomer || parsedReceived === null || parseScaled(discountText || '0', 2) === null || Boolean(pending && !checked)}
           onClick={() => onSubmit({
-            customerId: customerId && customerId > 0 ? customerId : null,
+            customerId,
             received,
             method,
             discount,
@@ -1101,6 +1209,5 @@ function PaySheet({ subtotal, initialDiscount, initialNote, pending, checked, bu
           {busy ? text.completing : text.completeSale}
         </Button>
       </div>
-    </div>
-  </Sheet>
+  </div>
 }

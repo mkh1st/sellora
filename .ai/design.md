@@ -130,3 +130,15 @@ When cash received is below the sale total, Khata shows the due amount and requi
 ## Expenses in the khata (P7-S02)
 
 A Sales | Expenses switch sits under the title; both entry forms stay mounted so a half-typed entry survives switching. The period selector card is shared, and for managers and owners it shows Sales, Expenses and Net, with cash sales minus cash expenses and a line saying net is not profit. The expense quick add has one "Spent on" field (also stored as the category, with recent suggestions), amount, and cash or digital. Corrections and voids stay on the Expenses page. Salesmen see only their own entries of today and no net.
+
+## Counter checkout and product setup
+
+Desktop POS keeps payment fields in the right cart and uses exact payment until the cashier enters another amount. Mobile keeps a one-tap Payment sheet with an optional keypad. The customer input shows name and mobile matches together and supports arrow keys and Enter. While a sale is posting, cart edits are disabled.
+
+More presents full-width navigation rows on phones and a two-column grid beside the account card on wider screens. Sign out lives in the account card. The product editor supports named variants and fills opening stock value from the purchase price on request using the exact quantity and conversion. POS quick product entry also accepts the total opening cost.
+
+## Khata/Ledger, receipts and navigation
+
+Khata groups camera and file actions so they move together below Cash and Digital when the row is narrow. An expense can carry one private receipt photo. The expense saves first and an upload failure offers an independent retry. Positive due amounts use the danger text color alongside their existing labels. Receipt branding pairs the shop name with the saved logo or Sellora icon, and zero-balance receipts omit the previous and current due rows.
+
+Mobile Sell uses the Sellora icon. Mobile More opens a bottom sheet with the authorized navigation links. Desktop shows authorized links directly in the sidebar, with sign out in the account control. Returning to the app or navigating back rechecks the current session. A confirmed expiry opens sign-in. Successful activity continues to renew the existing 30-day session.

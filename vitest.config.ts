@@ -1,3 +1,4 @@
+import './tests/local-workerd.mjs'
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin'
 import { defineConfig } from 'vitest/config'
 

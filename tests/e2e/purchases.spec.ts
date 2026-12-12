@@ -5,7 +5,9 @@ async function openPurchases(page: Page) {
   await page.getByLabel('Email or phone').fill('owner@example.test')
   await page.getByLabel('Password', { exact: true }).fill('inventory-local-only')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await page.getByRole('link', { name: 'More', exact: true }).click()
+  if (await page.getByRole('button', { name: 'More', exact: true }).isVisible()) {
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+  }
   await page.getByRole('link', { name: 'Purchases', exact: true }).click()
 }
 

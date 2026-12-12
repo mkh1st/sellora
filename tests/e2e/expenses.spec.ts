@@ -5,7 +5,9 @@ async function openExpenses(page: Page, account = 'owner') {
   await page.getByLabel('Email or phone').fill(account + '@example.test')
   await page.getByLabel('Password', { exact: true }).fill('inventory-local-only')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await page.getByRole('link', { name: 'More', exact: true }).click()
+  if (await page.getByRole('button', { name: 'More', exact: true }).isVisible()) {
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+  }
   await page.getByRole('link', { name: 'Expenses', exact: true }).click()
 }
 

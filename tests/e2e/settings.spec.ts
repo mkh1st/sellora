@@ -21,7 +21,9 @@ test('shop admin edits all settings and previews a resized logo and receipt', as
   await page.getByLabel('Email or phone').fill(owner)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await page.getByRole('link', { name: 'More', exact: true }).click()
+  if (await page.getByRole('button', { name: 'More', exact: true }).isVisible()) {
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+  }
   await page.getByRole('link', { name: 'Shop settings' }).click()
   await page.getByLabel('Shop name').fill('Harbor Corner Market')
   await page.getByLabel('Address').fill('1 Harbor Road')

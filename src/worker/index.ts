@@ -58,7 +58,7 @@ app.get('/files/:key', async (c) => {
   return c.body(obj.body, 200)
 })
 app.get('/.well-known/assetlinks.json', resolveHost, (c) => {
-  if (c.var.host.kind !== 'app') return c.json({ error: 'NOT_FOUND', message: 'Not found' }, 404)
+  if (c.var.host.kind !== 'app' && c.var.host.kind !== 'root') return c.json({ error: 'NOT_FOUND', message: 'Not found' }, 404)
   c.header('Content-Type', 'application/json; charset=utf-8')
   c.header('Cache-Control', 'public, max-age=300')
   return c.body(JSON.stringify(assetlinks, null, 2), 200)

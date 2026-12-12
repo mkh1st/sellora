@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import type { TargetedSubmitEvent } from 'preact'
 import { Button, Field } from '../components/ui'
-import { copy } from '../lib/i18n'
+import { copy, dark } from '../lib/i18n'
 import { api, ApiError } from '../lib/api'
 
 export default function Login({ variant, signedIn }: {
@@ -19,7 +19,9 @@ export default function Login({ variant, signedIn }: {
     setError(undefined)
     setBusy(true)
     try {
-      await api('/auth/login', { method: 'POST', body: Object.fromEntries(data) })
+      const payload = Object.fromEntries(data) as Record<string, unknown>
+      if (variant === 'admin') payload.admin = true
+      await api('/auth/login', { method: 'POST', body: payload })
       await signedIn()
     } catch (failure) {
       if (failure instanceof ApiError && failure.error === 'TENANT_SUSPENDED') setError('suspended')
@@ -32,6 +34,7 @@ export default function Login({ variant, signedIn }: {
   }
 
   return <section class="login-card" aria-labelledby="login-heading">
+    <img class="login-logo" src={dark.value ? '/logo-dark.svg' : '/logo.svg'} alt="" width="164" height="50" />
     <h2 id="login-heading">{text.signIn}</h2>
     <p class="login-context">{text[variant === 'app' ? 'appAccount' : variant === 'admin' ? 'adminAccount' : 'tenantAccount']}</p>
     <form onSubmit={submit}>

@@ -107,7 +107,7 @@ export default function Parties({ path: _path }: { path?: string }) {
           <span class="party-summary">
             {party.customerCategory && <small>{text[party.customerCategory]}</small>}
             <span class={`party-due ${party.due ? 'outstanding' : ''}`}>
-              <span class="sr-only">{text.due} </span><Money paisa={party.due} />
+              <span class="sr-only">{text.due} </span><Money due paisa={party.due} />
             </span>
           </span>
         </button>

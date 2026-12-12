@@ -104,11 +104,13 @@ export default function Print({ id }: { id?: string; path?: string }) {
   const template = templateOverride ?? receipt.invoiceTemplate
   const detailed = template === 'detailed'
   const compact = template === 'compact'
-  const showLogo = !compact && Boolean(receipt.logo && validLogo(receipt.logo))
+  const logo = receipt.logo && validLogo(receipt.logo) ? receipt.logo : '/favicon.svg'
   const invoiceNo = formatInvoiceNo(receipt.invoicePrefix, sale.invoiceNo)
   const methodLabel = sale.paymentMethod === 'cash' ? text.cash : sale.paymentMethod === 'digital' ? text.digital : null
   const showCustomerBlock = Boolean(sale.customerName || (detailed && (sale.customerMobile || sale.customerAddress)))
-  const showDues = receipt.previousDue !== null && receipt.currentDue !== null
+  const previousDue = receipt.previousDue ?? 0
+  const currentDue = receipt.currentDue ?? 0
+  const showDues = previousDue !== 0 || currentDue !== 0
 
   const sizeLabel = (value: ReceiptSize) => value === '58mm' ? text.size58 : value === '80mm' ? text.size80 : text.sizeA4
   const templateLabel = (value: InvoiceTemplate) => value === 'classic' ? text.classic : value === 'compact' ? text.compact : text.detailed
@@ -140,8 +142,10 @@ export default function Print({ id }: { id?: string; path?: string }) {
       </div>}
 
       <header class="print-header">
-        {showLogo && <img src={receipt.logo!} alt={text.logoAlt} />}
-        <strong>{receipt.shopName}</strong>
+        <div class="print-brand">
+          <img src={logo} alt={text.logoAlt} />
+          <strong>{receipt.shopName}</strong>
+        </div>
         {receipt.address && <span>{receipt.address}</span>}
         {receipt.mobile && <span>{detailed ? `${text.mobile}: ` : ''}{receipt.mobile}</span>}
       </header>
@@ -200,18 +204,18 @@ export default function Print({ id }: { id?: string; path?: string }) {
         </div>
         {sale.due > 0 && <div class="print-total-row">
           <span>{text.due}</span>
-          <Money paisa={sale.due} />
+          <Money due paisa={sale.due} />
         </div>}
       </div>
 
       {showDues && <div class="print-dues">
         <div class="print-total-row">
           <span>{text.previousDue}</span>
-          <Money paisa={receipt.previousDue!} />
+          <Money due paisa={previousDue} />
         </div>
         <div class="print-total-row">
           <strong>{text.currentDue}</strong>
-          <strong><Money paisa={receipt.currentDue!} /></strong>
+          <strong><Money due paisa={currentDue} /></strong>
         </div>
       </div>}
 
